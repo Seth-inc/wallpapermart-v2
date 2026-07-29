@@ -1,0 +1,540 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import Image from "next/image";
+import Link from "next/link";
+import Navbar from "@/components/Navbar";
+import {
+  Shield,
+  LayoutDashboard,
+  ImageIcon,
+  Users,
+  Download,
+  Eye,
+  Heart,
+  Sparkles,
+  Clock,
+  Check,
+  X,
+  Star,
+  Trash2,
+  Search,
+  TrendingUp,
+  BarChart3,
+  Activity,
+  Settings,
+} from "lucide-react";
+
+interface StatsData {
+  totalWallpapers: number;
+  pendingWallpapers: number;
+  approvedWallpapers: number;
+  totalUsers: number;
+  totalDownloads: number;
+  totalViews: number;
+  totalLikes: number;
+  aiWallpapers: number;
+  recentSearches: Array<{ id: number; query: string; createdAt: string }>;
+}
+
+interface WallpaperData {
+  id: number;
+  title: string;
+  slug: string;
+  imageUrl: string;
+  thumbnailUrl: string | null;
+  status: string;
+  source: string;
+  category: string | null;
+  views: number;
+  downloads: number;
+  likes: number;
+  isAiGenerated: boolean;
+  isFeatured: boolean;
+  creatorName: string | null;
+  nsfwScore: number | null;
+  qualityScore: number | null;
+  createdAt: string;
+}
+
+interface UserData {
+  id: number;
+  email: string;
+  username: string;
+  displayName: string | null;
+  isAdmin: boolean;
+}
+
+function formatNumber(n: number): string {
+  if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
+  if (n >= 1000) return (n / 1000).toFixed(1) + "K";
+  return n.toString();
+}
+
+export default function AdminPage() {
+  const [user, setUser] = useState<UserData | null>(null);
+  const [stats, setStats] = useState<StatsData | null>(null);
+  const [wallpapers, setWallpapers] = useState<WallpaperData[]>([]);
+  const [activeTab, setActiveTab] = useState<"dashboard" | "wallpapers" | "pending" | "ai" | "searches">("dashboard");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState<number | null>(null);
+  const router = useRouter();
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => r.json())
+      .then((data) => {
+        if (!data.user || !data.user.isAdmin) {
+          router.push("/login");
+          return;
+        }
+        setUser(data.user);
+        setLoading(false);
+      })
+      .catch(() => router.push("/login"));
+  }, [router]);
+
+  useEffect(() => {
+    if (!user?.isAdmin) return;
+    fetch("/api/admin/stats")
+      .then((r) => r.json())
+      .then((data) => setStats(data))
+      .catch(() => {});
+  }, [user]);
+
+  useEffect(() => {
+    if (!user?.isAdmin) return;
+    const status = activeTab === "pending" ? "pending" : statusFilter;
+    fetch(`/api/admin/wallpapers?status=${status}`)
+      .then((r) => r.json())
+      .then((data) => setWallpapers(data.wallpapers || []))
+      .catch(() => {});
+  }, [user, activeTab, statusFilter]);
+
+  const handleAction = async (id: number, action: string, value?: boolean) => {
+    setActionLoading(id);
+    try {
+      if (action === "delete") {
+        await fetch("/api/admin/wallpapers", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id }),
+        });
+        setWallpapers((prev) => prev.filter((w) => w.id !== id));
+      } else if (action === "feature") {
+        await fetch("/api/admin/wallpapers", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id, isFeatured: value }),
+        });
+        setWallpapers((prev) => prev.map((w) => (w.id === id ? { ...w, isFeatured: !!value } : w)));
+      } else {
+        await fetch("/api/admin/wallpapers", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id, status: action }),
+        });
+        setWallpapers((prev) => prev.map((w) => (w.id === id ? { ...w, status: action } : w)));
+      }
+    } catch {
+      // ignore
+    }
+    setActionLoading(null);
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin w-8 h-8 border-2 border-neon-blue border-t-transparent rounded-full" />
+      </div>
+    );
+  }
+
+  if (!user?.isAdmin) return null;
+
+  const tabs = [
+    { key: "dashboard", label: "Dashboard", icon: <LayoutDashboard size={16} /> },
+    { key: "wallpapers", label: "Wallpapers", icon: <ImageIcon size={16} /> },
+    { key: "pending", label: "Pending", icon: <Clock size={16} />, count: stats?.pendingWallpapers },
+    { key: "ai", label: "AI Engine", icon: <Sparkles size={16} /> },
+    { key: "searches", label: "Searches", icon: <Search size={16} /> },
+  ];
+
+  return (
+    <div className="min-h-screen bg-dark-950">
+      <Navbar />
+      <div className="pt-20 flex">
+        {/* Sidebar */}
+        <aside className="hidden lg:block w-64 min-h-screen glass-strong border-r border-white/5 p-4">
+          <div className="flex items-center gap-2 px-4 py-3 mb-6">
+            <Shield size={20} className="text-neon-blue" />
+            <span className="font-bold text-white">Admin Panel</span>
+          </div>
+          <nav className="space-y-1">
+            {tabs.map((tab) => (
+              <button
+                key={tab.key}
+                onClick={() => setActiveTab(tab.key as typeof activeTab)}
+                className={`w-full flex items-center justify-between px-4 py-2.5 rounded-lg text-sm transition ${
+                  activeTab === tab.key
+                    ? "bg-neon-blue/10 text-neon-blue"
+                    : "text-slate-400 hover:text-white hover:bg-white/5"
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  {tab.icon}
+                  {tab.label}
+                </span>
+                {tab.count !== undefined && tab.count > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 text-[10px] font-bold">
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            ))}
+          </nav>
+
+          <div className="mt-8 p-4 glass rounded-xl">
+            <p className="text-[10px] text-slate-500 uppercase tracking-wider mb-2">Logged in as</p>
+            <p className="text-sm text-white font-medium">{user.displayName || user.username}</p>
+            <p className="text-[10px] text-slate-500">{user.email}</p>
+          </div>
+        </aside>
+
+        {/* Mobile tabs */}
+        <div className="lg:hidden fixed bottom-0 left-0 right-0 glass-strong border-t border-white/5 z-40 flex">
+          {tabs.map((tab) => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key as typeof activeTab)}
+              className={`flex-1 flex flex-col items-center py-3 text-[10px] transition ${
+                activeTab === tab.key ? "text-neon-blue" : "text-slate-500"
+              }`}
+            >
+              {tab.icon}
+              <span className="mt-1">{tab.label}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Main Content */}
+        <main className="flex-1 p-4 sm:p-8 pb-24 lg:pb-8">
+          {/* Dashboard */}
+          {activeTab === "dashboard" && stats && (
+            <div className="space-y-6">
+              <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+                <LayoutDashboard size={24} />
+                Dashboard
+              </h1>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                {[
+                  { icon: <ImageIcon size={20} />, label: "Total Wallpapers", value: stats.totalWallpapers, color: "from-blue-500 to-cyan-500" },
+                  { icon: <Clock size={20} />, label: "Pending Review", value: stats.pendingWallpapers, color: "from-yellow-500 to-orange-500" },
+                  { icon: <Download size={20} />, label: "Total Downloads", value: stats.totalDownloads, color: "from-green-500 to-emerald-500" },
+                  { icon: <Users size={20} />, label: "Total Users", value: stats.totalUsers, color: "from-purple-500 to-pink-500" },
+                  { icon: <Eye size={20} />, label: "Total Views", value: stats.totalViews, color: "from-indigo-500 to-blue-500" },
+                  { icon: <Heart size={20} />, label: "Total Likes", value: stats.totalLikes, color: "from-red-500 to-pink-500" },
+                  { icon: <Sparkles size={20} />, label: "AI Wallpapers", value: stats.aiWallpapers, color: "from-violet-500 to-purple-500" },
+                  { icon: <Check size={20} />, label: "Published", value: stats.approvedWallpapers, color: "from-teal-500 to-green-500" },
+                ].map((stat, i) => (
+                  <div key={i} className="glass rounded-xl p-5">
+                    <div className={`w-10 h-10 rounded-lg bg-gradient-to-br ${stat.color} flex items-center justify-center text-white mb-3`}>
+                      {stat.icon}
+                    </div>
+                    <p className="text-2xl font-bold text-white">{formatNumber(stat.value)}</p>
+                    <p className="text-xs text-slate-500">{stat.label}</p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Quick Actions */}
+              <div className="glass rounded-xl p-6">
+                <h3 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
+                  <Activity size={16} />
+                  Quick Actions
+                </h3>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <button onClick={() => setActiveTab("pending")} className="px-4 py-3 rounded-lg bg-yellow-500/10 text-yellow-400 text-sm hover:bg-yellow-500/20 transition">
+                    Review Pending ({stats.pendingWallpapers})
+                  </button>
+                  <button onClick={() => setActiveTab("wallpapers")} className="px-4 py-3 rounded-lg bg-blue-500/10 text-blue-400 text-sm hover:bg-blue-500/20 transition">
+                    Manage Wallpapers
+                  </button>
+                  <button onClick={() => setActiveTab("ai")} className="px-4 py-3 rounded-lg bg-purple-500/10 text-purple-400 text-sm hover:bg-purple-500/20 transition">
+                    AI Engine
+                  </button>
+                  <Link href="/" className="px-4 py-3 rounded-lg bg-green-500/10 text-green-400 text-sm hover:bg-green-500/20 transition text-center">
+                    View Website
+                  </Link>
+                </div>
+              </div>
+
+              {/* Recent Searches */}
+              {stats.recentSearches?.length > 0 && (
+                <div className="glass rounded-xl p-6">
+                  <h3 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
+                    <TrendingUp size={16} />
+                    Recent Searches
+                  </h3>
+                  <div className="flex flex-wrap gap-2">
+                    {stats.recentSearches.map((s) => (
+                      <span key={s.id} className="px-3 py-1.5 rounded-full bg-white/5 text-xs text-slate-400 border border-white/5">
+                        {s.query}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Wallpapers Management */}
+          {(activeTab === "wallpapers" || activeTab === "pending") && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+                  {activeTab === "pending" ? <Clock size={24} /> : <ImageIcon size={24} />}
+                  {activeTab === "pending" ? "Pending Review" : "All Wallpapers"}
+                </h1>
+                {activeTab === "wallpapers" && (
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-slate-300 focus:outline-none"
+                  >
+                    <option value="all" className="bg-dark-900">All</option>
+                    <option value="approved" className="bg-dark-900">Approved</option>
+                    <option value="pending" className="bg-dark-900">Pending</option>
+                    <option value="rejected" className="bg-dark-900">Rejected</option>
+                    <option value="archived" className="bg-dark-900">Archived</option>
+                  </select>
+                )}
+              </div>
+
+              {wallpapers.length === 0 ? (
+                <div className="glass rounded-xl p-12 text-center">
+                  <ImageIcon size={48} className="text-slate-600 mx-auto mb-4" />
+                  <p className="text-slate-400">No wallpapers found</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {wallpapers.map((wp) => (
+                    <div key={wp.id} className="glass rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                      <div className="relative w-24 h-16 rounded-lg overflow-hidden shrink-0">
+                        <Image
+                          src={wp.thumbnailUrl || wp.imageUrl}
+                          alt={wp.title}
+                          fill
+                          className="object-cover"
+                          sizes="96px"
+                        />
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <h3 className="text-sm font-medium text-white truncate">{wp.title}</h3>
+                          {wp.isAiGenerated && (
+                            <span className="px-1.5 py-0.5 rounded bg-neon-purple/20 text-neon-purple text-[9px]">AI</span>
+                          )}
+                          {wp.isFeatured && (
+                            <span className="px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-400 text-[9px]">Featured</span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-3 text-[10px] text-slate-500">
+                          <span className={`px-1.5 py-0.5 rounded ${
+                            wp.status === "approved" ? "bg-green-500/20 text-green-400" :
+                            wp.status === "pending" ? "bg-yellow-500/20 text-yellow-400" :
+                            wp.status === "rejected" ? "bg-red-500/20 text-red-400" :
+                            "bg-white/10 text-slate-400"
+                          }`}>
+                            {wp.status}
+                          </span>
+                          <span>👁 {formatNumber(wp.views)}</span>
+                          <span>⬇ {formatNumber(wp.downloads)}</span>
+                          <span>❤ {formatNumber(wp.likes)}</span>
+                          {wp.qualityScore !== null && <span>Quality: {wp.qualityScore}%</span>}
+                          {wp.nsfwScore !== null && <span>NSFW: {wp.nsfwScore}%</span>}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {wp.status !== "approved" && (
+                          <button
+                            onClick={() => handleAction(wp.id, "approved")}
+                            disabled={actionLoading === wp.id}
+                            className="p-2 rounded-lg bg-green-500/10 text-green-400 hover:bg-green-500/20 transition disabled:opacity-50"
+                            title="Approve"
+                          >
+                            <Check size={14} />
+                          </button>
+                        )}
+                        {wp.status !== "rejected" && (
+                          <button
+                            onClick={() => handleAction(wp.id, "rejected")}
+                            disabled={actionLoading === wp.id}
+                            className="p-2 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition disabled:opacity-50"
+                            title="Reject"
+                          >
+                            <X size={14} />
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleAction(wp.id, "feature", !wp.isFeatured)}
+                          disabled={actionLoading === wp.id}
+                          className={`p-2 rounded-lg transition disabled:opacity-50 ${
+                            wp.isFeatured
+                              ? "bg-yellow-500/20 text-yellow-400"
+                              : "bg-white/5 text-slate-500 hover:bg-yellow-500/10 hover:text-yellow-400"
+                          }`}
+                          title={wp.isFeatured ? "Unfeature" : "Feature"}
+                        >
+                          <Star size={14} />
+                        </button>
+                        <button
+                          onClick={() => handleAction(wp.id, "delete")}
+                          disabled={actionLoading === wp.id}
+                          className="p-2 rounded-lg bg-white/5 text-slate-500 hover:bg-red-500/10 hover:text-red-400 transition disabled:opacity-50"
+                          title="Delete"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* AI Engine */}
+          {activeTab === "ai" && (
+            <div className="space-y-6">
+              <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+                <Sparkles size={24} />
+                AI Engine
+              </h1>
+
+              <div className="glass rounded-xl p-6">
+                <h3 className="text-base font-semibold text-white mb-4">AI Pipeline Status</h3>
+                <div className="space-y-4">
+                  {[
+                    { label: "Internet Trends", status: "Ready", color: "bg-green-400" },
+                    { label: "Trending Topics", status: "Ready", color: "bg-green-400" },
+                    { label: "Prompt Generator", status: "Ready", color: "bg-green-400" },
+                    { label: "Multiple AI Models", status: "Configure API Keys", color: "bg-yellow-400" },
+                    { label: "Quality Checker", status: "Ready", color: "bg-green-400" },
+                    { label: "NSFW Detection", status: "Ready", color: "bg-green-400" },
+                    { label: "Duplicate Detection", status: "Ready", color: "bg-green-400" },
+                    { label: "Upscaling", status: "Ready", color: "bg-green-400" },
+                    { label: "Admin Approval", status: "Active", color: "bg-green-400" },
+                  ].map((step, i) => (
+                    <div key={i} className="flex items-center justify-between px-4 py-3 rounded-lg bg-white/3">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-2 h-2 rounded-full ${step.color}`} />
+                        <span className="text-sm text-slate-300">{step.label}</span>
+                      </div>
+                      <span className="text-xs text-slate-500">{step.status}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="glass rounded-xl p-6">
+                <h3 className="text-base font-semibold text-white mb-4">Generation Settings</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {["50 / day", "100 / day", "500 / day"].map((rate, i) => (
+                    <button
+                      key={i}
+                      className={`px-4 py-4 rounded-xl border text-center transition ${
+                        i === 0
+                          ? "border-neon-blue/50 bg-neon-blue/10 text-neon-blue"
+                          : "border-white/10 bg-white/3 text-slate-400 hover:border-white/20"
+                      }`}
+                    >
+                      <p className="text-lg font-bold">{rate}</p>
+                      <p className="text-[10px] mt-1">wallpapers</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="glass rounded-xl p-6">
+                <h3 className="text-base font-semibold text-white mb-4">AI Models</h3>
+                <div className="space-y-2">
+                  {[
+                    { name: "Stable Diffusion XL", status: "Available", active: true },
+                    { name: "FLUX Pro", status: "Available", active: true },
+                    { name: "OpenAI DALL-E 3", status: "API Key Required", active: false },
+                    { name: "Gemini", status: "Coming Soon", active: false },
+                  ].map((model, i) => (
+                    <div key={i} className="flex items-center justify-between px-4 py-3 rounded-lg bg-white/3">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-2 h-2 rounded-full ${model.active ? "bg-green-400" : "bg-slate-500"}`} />
+                        <span className="text-sm text-slate-300">{model.name}</span>
+                      </div>
+                      <span className={`text-xs ${model.active ? "text-green-400" : "text-slate-500"}`}>{model.status}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Searches */}
+          {activeTab === "searches" && (
+            <div className="space-y-6">
+              <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+                <BarChart3 size={24} />
+                Search Analytics
+              </h1>
+
+              <div className="glass rounded-xl p-6">
+                <h3 className="text-base font-semibold text-white mb-4">Recent Searches</h3>
+                {stats?.recentSearches && stats.recentSearches.length > 0 ? (
+                  <div className="space-y-2">
+                    {stats.recentSearches.map((s) => (
+                      <div key={s.id} className="flex items-center justify-between px-4 py-3 rounded-lg bg-white/3">
+                        <span className="text-sm text-slate-300 flex items-center gap-2">
+                          <Search size={14} className="text-slate-500" />
+                          {s.query}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          {new Date(s.createdAt).toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-slate-500 text-sm text-center py-8">No searches yet</p>
+                )}
+              </div>
+
+              <div className="glass rounded-xl p-6">
+                <h3 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
+                  <Settings size={16} />
+                  Automatic Learning
+                </h3>
+                <p className="text-sm text-slate-400 mb-4">
+                  The AI engine tracks searches, downloads, likes, and views to learn what wallpapers users want.
+                  It then automatically generates new content based on demand.
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {["Searches", "Downloads", "Likes", "Time on Page"].map((metric) => (
+                    <div key={metric} className="px-4 py-3 rounded-lg bg-white/3 text-center">
+                      <p className="text-xs text-slate-400">{metric}</p>
+                      <div className="w-2 h-2 rounded-full bg-green-400 mx-auto mt-2" />
+                      <p className="text-[10px] text-green-400 mt-1">Tracking</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
