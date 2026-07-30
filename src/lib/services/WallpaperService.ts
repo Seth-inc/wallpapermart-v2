@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { wallpapers, searchLogs } from "@/db/schema";
 import { desc, eq, ilike, or, sql, asc, and } from "drizzle-orm";
+import { analyticsService } from "@/lib/services/AnalyticsService";
 
 type WallpaperStatus = "pending" | "approved" | "rejected" | "archived" | "deleted";
 
@@ -148,6 +149,9 @@ export class WallpaperService {
       sql`UPDATE wallpapers SET views = views + 1 WHERE slug = ${slug}`,
     );
 
+    // Track analytics event
+    analyticsService.recordEvent("view", { wallpaperId: wallpaper.id }).catch(() => {});
+
     // Get related wallpapers (same category)
     const related = await db
       .select()
@@ -166,6 +170,17 @@ export class WallpaperService {
    */
   async logSearch(query: string, results: number): Promise<void> {
     await db.insert(searchLogs).values({ query, results });
+
+    // Track analytics
+    analyticsService.recordEvent("search", {
+      metadata: { query, results },
+    }).catch(() => {});
+
+    if (results === 0) {
+      analyticsService.recordEvent("failed_search", {
+        metadata: { query },
+      }).catch(() => {});
+    }
   }
 }
 

@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { wallpapers, users, searchLogs } from "@/db/schema";
 import { eq, sql, desc } from "drizzle-orm";
 import { isAdminRequest } from "@/lib/admin";
+import { analyticsService } from "@/lib/services/AnalyticsService";
 
 export async function GET(req: NextRequest) {
   const adminId = await isAdminRequest(req);
@@ -21,6 +22,14 @@ export async function GET(req: NextRequest) {
     const aiWallpapers = await db.select({ count: sql<number>`count(*)` }).from(wallpapers).where(eq(wallpapers.isAiGenerated, true));
     const recentSearches = await db.select().from(searchLogs).orderBy(desc(searchLogs.createdAt)).limit(20);
 
+    // Get analytics trends
+    const [dailyStats, mostViewed, mostDownloaded, moderationRates] = await Promise.all([
+      analyticsService.getAllDailyStats(7),
+      analyticsService.getMostViewed(7, 5),
+      analyticsService.getMostDownloaded(7, 5),
+      analyticsService.getModerationRates(7),
+    ]);
+
     return NextResponse.json({
       totalWallpapers: Number(totalWallpapers[0]?.count || 0),
       pendingWallpapers: Number(pendingWallpapers[0]?.count || 0),
@@ -31,6 +40,11 @@ export async function GET(req: NextRequest) {
       totalLikes: Number(totalLikes[0]?.total || 0),
       aiWallpapers: Number(aiWallpapers[0]?.count || 0),
       recentSearches,
+      // Analytics
+      dailyStats,
+      mostViewed,
+      mostDownloaded,
+      moderationRates,
     });
   } catch (error) {
     console.error("Admin stats error:", error);

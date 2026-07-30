@@ -4,6 +4,8 @@
 
 WallpaperMart is a free, AI-powered wallpaper platform built with Next.js 16 (App Router), PostgreSQL (via Drizzle ORM), and Tailwind CSS 4. The application allows users to browse, search, download, and upload wallpapers.
 
+Phase 2 ("Production Operations & Content Pipeline") is complete — the marketplace now operates as a self-operating content system with automated quality checks, scheduled AI generation, analytics, and SEO.
+
 ## Tech Stack
 
 | Layer | Technology |
@@ -14,70 +16,70 @@ WallpaperMart is a free, AI-powered wallpaper platform built with Next.js 16 (Ap
 | Database | PostgreSQL (via Drizzle ORM 0.45) |
 | Auth | HMAC SHA256 signed sessions (HttpOnly cookies) |
 | Password Hashing | bcryptjs |
+| Image Processing | Sharp (thumbnails, metadata, hashing) |
 | UI Icons | Lucide React |
 
 ## Architecture
 
-### Directory Structure
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for the full architecture document.
 
-```
-src/
-├── app/                    # Next.js App Router
-│   ├── api/                # API routes
-│   │   ├── admin/          # Admin-only endpoints
-│   │   ├── auth/           # Authentication (login, register, me, logout)
-│   │   ├── categories/     # Category listing
-│   │   ├── collections/    # Collection listing
-│   │   ├── health/         # Health check
-│   │   ├── search/         # Search endpoint
-│   │   ├── seed/           # Bootstrap (one-time setup)
-│   │   ├── users/          # User profile
-│   │   └── wallpapers/     # Wallpaper CRUD
-│   ├── page.tsx            # Homepage (SSR with data)
-│   ├── HomeClient.tsx       # Homepage client component
-│   └── ...                 # Other pages
-├── components/             # React components
-│   ├── AppLayout.tsx
-│   ├── AuthProvider.tsx    # Client-side auth context
-│   ├── DownloadModal.tsx
-│   ├── Footer.tsx
-│   ├── Navbar.tsx
-│   ├── Sidebar.tsx
-│   ├── WallpaperCard.tsx
-│   └── WallpaperGrid.tsx
-├── db/                     # Database
-│   ├── index.ts            # Connection pool
-│   └── schema.ts           # Drizzle schema
-└── lib/                    # Utilities
-    ├── admin.ts            # Admin request verification
-    ├── seed-data.ts        # Default categories
-    └── session.ts          # Session creation/verification
-```
+### Key Patterns
 
-### Authentication Flow
+- **Layer separation**: API routes → Services → Storage Provider → Database
+- **Services** contain all business logic — one domain per service
+- **Thin routes** parse/validate requests and delegate to services
+- **StorageProvider** abstracts file I/O (local / R2 / S3 interchangeability)
+- **Singleton export**: each service exports `export const svc = new ServiceClass()`
+- **No direct `fs` access**: all file I/O through StorageProvider only
 
-1. User logs in with email + password
-2. Server verifies credentials against bcrypt hash
-3. Server creates an HMAC SHA256 signed payload: `base64(payload).base64(signature)`
-4. Token stored in HttpOnly, SameSite=Lax, Secure (prod) cookie named `session`
-5. Client reads auth state via `GET /api/auth/me` (cookie sent automatically)
-6. No localStorage tokens, no Bearer headers, no forgeable Base64
+### Services (12 total)
 
-### Database Schema (Key Tables)
+| Service | Module | File | Purpose |
+|---------|--------|------|---------|
+| `WallpaperService` | Core | `WallpaperService.ts` | Public queries, search, related |
+| `UploadService` | Core | `UploadService.ts` | Upload pipeline |
+| `GenerationService` | Core | `GenerationService.ts` | AI generation |
+| `ThumbnailService` | I | `ThumbnailService.ts` | 4-variant WebP generation |
+| `JobQueueService` | H | `JobQueueService.ts` | DB-backed job scheduling |
+| `DuplicateDetectionService` | D | `DuplicateDetectionService.ts` | Perceptual hashing |
+| `MetadataService` | C | `MetadataService.ts` | Image metadata extraction |
+| `ModerationService` | A | `ModerationService.ts` | Admin moderation + audit |
+| `SchedulerService` | B | `SchedulerService.ts` | Daily AI generation |
+| `AnalyticsService` | F | `AnalyticsService.ts` | Event tracking + trends |
+| `DownloadService` | G | `DownloadService.ts` | Rate-limited downloads |
+| `SeoService` | E | `SeoService.ts` | SEO metadata generation |
 
-- **users** — id, email, username, passwordHash, displayName, isAdmin, totals
-- **wallpapers** — id, title, slug, imageUrl, dimensions, status (default: pending), source, tags, colors, metrics
-- **collections** — id, name, slug, coverImage, userId
-- **collection_wallpapers** — collectionId, wallpaperId
-- **wallpaper_likes** — wallpaperId, visitorId
-- **categories** — id, name, slug, icon, wallpaperCount
-- **search_logs** — query, results
+### Database Schema (11 tables)
+
+Phase 2 added 4 new tables and extended the wallpapers table with 10+ new columns:
+
+**Phase 1 tables (7):** users, wallpapers, collections, collection_wallpapers, wallpaper_likes, search_logs, categories
+
+**Phase 2 additions to wallpapers:** previewUrl, mobileUrl, desktopUrl, dominantColors, orientation, aspectRatio, exactHash, perceptualHash, duplicateOf, duplicateConfidence, lastDownload
+
+**Phase 2 new tables (4):** moderation_logs, download_logs, analytics_events, job_queue
 
 ### Security
 
 - Passwords: bcrypt with cost factor 10, minimum 12 characters
-- Sessions: HMAC SHA256 signed, timing-safe comparison, AUTH_SECRET required
+- Sessions: HMAC SHA256 signed, timing-safe comparison, `AUTH_SECRET` required
 - Cookies: HttpOnly (not readable by JS), SameSite=Lax, Secure in production
-- Admin routes: all use `isAdminRequest()` helper (session verification + DB check)
-- Bootstrap: one-time setup requires `x-bootstrap-secret` header matching `BOOTSTRAP_SECRET`
+- Admin routes: all use `isAdminRequest()` helper
+- Bootstrap: one-time setup requires `x-bootstrap-secret` header
+- Rate limiting: 30 downloads per 10 minutes per IP
 - No hardcoded secrets — all via environment variables
+
+### Verification Status
+
+- ✅ `npm run typecheck` — passes (0 errors)
+- ✅ `npm run lint` — passes (0 errors, warnings are pre-existing)
+- ✅ `npm run build` — passes (production build succeeds)
+- ✅ No `fs` imports outside `src/lib/storage/`
+- ✅ No duplicated business logic (all routes delegate to services)
+- ✅ All new features use existing service pattern (singleton exports)
+- ✅ Documentation updated (ARCHITECTURE.md, CHANGELOG.md, ROADMAP.md)
+
+### Known Pre-existing Issues
+
+- `src/app/upload/page.tsx:186` — uses `<img>` instead of `next/image` (lint warning)
+- `src/components/DownloadModal.tsx:87` — uses `<img>` instead of `next/image` (lint warning)

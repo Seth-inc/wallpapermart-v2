@@ -8,6 +8,7 @@ import {
   varchar,
   jsonb,
   pgEnum,
+  AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 export const wallpaperStatusEnum = pgEnum("wallpaper_status", [
@@ -57,6 +58,7 @@ export const wallpapers = pgTable("wallpapers", {
   category: varchar("category", { length: 100 }),
   views: integer("views").default(0).notNull(),
   downloads: integer("downloads").default(0).notNull(),
+  lastDownload: timestamp("last_download"),
   likes: integer("likes").default(0).notNull(),
   isFeatured: boolean("is_featured").default(false).notNull(),
   isAiGenerated: boolean("is_ai_generated").default(false).notNull(),
@@ -64,6 +66,19 @@ export const wallpapers = pgTable("wallpapers", {
   aiPrompt: text("ai_prompt"),
   nsfwScore: integer("nsfw_score").default(0),
   qualityScore: integer("quality_score").default(80),
+  // Image variants (Module I — Thumbnail Pipeline)
+  previewUrl: text("preview_url"),
+  mobileUrl: text("mobile_url"),
+  desktopUrl: text("desktop_url"),
+  // Rich metadata (Module C — Metadata Engine)
+  dominantColors: jsonb("dominant_colors").$type<string[]>().default([]),
+  orientation: varchar("orientation", { length: 20 }),
+  aspectRatio: integer("aspect_ratio"),
+  // Duplicate detection (Module D)
+  exactHash: varchar("exact_hash", { length: 64 }),
+  perceptualHash: varchar("perceptual_hash", { length: 64 }),
+  duplicateOf: integer("duplicate_of").references((): AnyPgColumn => wallpapers.id),
+  duplicateConfidence: integer("duplicate_confidence"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -114,5 +129,53 @@ export const categories = pgTable("categories", {
   icon: varchar("icon", { length: 50 }),
   wallpaperCount: integer("wallpaper_count").default(0).notNull(),
   description: text("description"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const moderationLogs = pgTable("moderation_logs", {
+  id: serial("id").primaryKey(),
+  wallpaperId: integer("wallpaper_id").references(() => wallpapers.id).notNull(),
+  adminId: integer("admin_id").references(() => users.id).notNull(),
+  action: varchar("action", { length: 20 }).notNull(),
+  reason: text("reason"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const downloadLogs = pgTable("download_logs", {
+  id: serial("id").primaryKey(),
+  wallpaperId: integer("wallpaper_id").references(() => wallpapers.id).notNull(),
+  userId: integer("user_id").references(() => users.id),
+  visitorId: varchar("visitor_id", { length: 100 }),
+  ipAddress: varchar("ip_address", { length: 45 }).notNull(),
+  downloadedAt: timestamp("downloaded_at").defaultNow().notNull(),
+});
+
+export const analyticsEvents = pgTable("analytics_events", {
+  id: serial("id").primaryKey(),
+  eventType: varchar("event_type", { length: 50 }).notNull(),
+  wallpaperId: integer("wallpaper_id"),
+  userId: integer("user_id"),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const jobStatusEnum = pgEnum("job_status", [
+  "pending",
+  "running",
+  "completed",
+  "failed",
+]);
+
+export const jobQueue = pgTable("job_queue", {
+  id: serial("id").primaryKey(),
+  jobType: varchar("job_type", { length: 100 }).notNull(),
+  status: jobStatusEnum("status").default("pending").notNull(),
+  payload: jsonb("payload").$type<Record<string, unknown>>().default({}).notNull(),
+  attempts: integer("attempts").default(0).notNull(),
+  maxAttempts: integer("max_attempts").default(3).notNull(),
+  scheduledAt: timestamp("scheduled_at").defaultNow().notNull(),
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  error: text("error"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

@@ -5,6 +5,10 @@ import crypto from "node:crypto";
 import { storage } from "@/lib/storage";
 import { validateImage } from "@/lib/validation";
 import { generateUniqueSlug, SLUG_MAX_RETRIES } from "@/lib/slug";
+import { thumbnailService } from "@/lib/services/ThumbnailService";
+import { metadataService } from "@/lib/services/MetadataService";
+import { duplicateDetectionService } from "@/lib/services/DuplicateDetectionService";
+import { analyticsService } from "@/lib/services/AnalyticsService";
 
 export type UploadSource = "user" | "ai" | "stock";
 
@@ -107,36 +111,83 @@ export class UploadService {
           ? params.tags
           : [];
 
-    // 5. Insert DB record
+    // 4b. Run duplicate detection
+    const hashAnalysis = await duplicateDetectionService.analyze(params.file);
+
+    // If high-confidence duplicate (≥90%), reject immediately
+    if (hashAnalysis.duplicate && hashAnalysis.duplicate.confidence >= 0.9) {
+      // Clean up the saved file
+      storage.delete(storagePath).catch(() => {});
+      throw new DuplicateError(
+        hashAnalysis.duplicate.duplicateSlug
+          ? `This image appears to be a duplicate of "${hashAnalysis.duplicate.duplicateSlug}" (${Math.round(hashAnalysis.duplicate.confidence * 100)}% similar)`
+          : "This image appears to be a duplicate",
+        hashAnalysis.duplicate.confidence,
+        hashAnalysis.duplicate.duplicateSlug,
+      );
+    }
+
+    // 4c. Extract rich metadata
+    const meta = await metadataService.extractMetadata(params.file, params.width, params.height);
+
+    // 5. Insert DB record (with metadata + hashes)
+    // Build a properly-typed insert object
+    const insertBase: typeof wallpapers.$inferInsert = {
+      title: params.title,
+      slug: params.slug,
+      description: params.description ?? null,
+      imageUrl,
+      thumbnailUrl: null,
+      originalWidth: params.width,
+      originalHeight: params.height,
+      status: "pending",
+      source: params.source,
+      creatorId: params.creatorId,
+      creatorName: params.creatorName,
+      tags: tagArray,
+      category: params.category,
+      isAiGenerated: params.isAiGenerated ?? false,
+      aiModel: params.aiModel ?? null,
+      aiPrompt: params.aiPrompt ?? null,
+      nsfwScore: 0,
+      qualityScore: 80,
+      // Metadata engine (Module C)
+      dominantColors: meta.dominantColors,
+      orientation: meta.orientation,
+      aspectRatio: meta.aspectRatio,
+      // Duplicate detection (Module D)
+      exactHash: hashAnalysis.exactHash,
+      perceptualHash: hashAnalysis.perceptualHash,
+    };
+
+    // If medium-confidence duplicate (75-90%), flag it
+    if (hashAnalysis.duplicate && hashAnalysis.duplicate.confidence >= 0.75) {
+      insertBase.duplicateOf = hashAnalysis.duplicate.duplicateOf;
+      insertBase.duplicateConfidence = Math.round(hashAnalysis.duplicate.confidence * 100);
+    }
+
     const [wallpaper] = await db
       .insert(wallpapers)
-      .values({
-        title: params.title,
-        slug: params.slug,
-        description: params.description ?? null,
-        imageUrl,
-        thumbnailUrl: null, // generated in Phase 2
-        originalWidth: params.width,
-        originalHeight: params.height,
-        status: "pending",
-        source: params.source,
-        creatorId: params.creatorId,
-        creatorName: params.creatorName,
-        tags: tagArray,
-        category: params.category,
-        isAiGenerated: params.isAiGenerated ?? false,
-        aiModel: params.aiModel ?? null,
-        aiPrompt: params.aiPrompt ?? null,
-        nsfwScore: 0,
-        qualityScore: 80,
-      })
+      .values(insertBase)
       .returning();
+
+    // 5b. Generate thumbnail variants (non-blocking — runs in background)
+    thumbnailService.processWallpaper(params.file, storagePath, wallpaper.id).catch((err) => {
+      console.error(`Thumbnail generation failed for wallpaper ${wallpaper.id}:`, err);
+    });
 
     // 6. Increment upload count on user
     await db
       .update(users)
       .set({ totalUploads: sql`${users.totalUploads} + 1` })
       .where(eq(users.id, params.creatorId));
+
+    // 6b. Track analytics event
+    analyticsService.recordEvent("upload", {
+      wallpaperId: wallpaper.id,
+      userId: params.creatorId,
+      metadata: { source: params.source, category: params.category, isAiGenerated: params.isAiGenerated ?? false },
+    }).catch(() => {});
 
     return { wallpaper };
   }
@@ -155,6 +206,22 @@ export class UploadError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "UploadError";
+  }
+}
+
+/**
+ * Thrown when an uploaded image matches an existing wallpaper with
+ * high confidence (≥ 90%).
+ */
+export class DuplicateError extends Error {
+  public readonly confidence: number;
+  public readonly originalSlug?: string;
+
+  constructor(message: string, confidence: number, originalSlug?: string) {
+    super(message);
+    this.name = "DuplicateError";
+    this.confidence = confidence;
+    this.originalSlug = originalSlug;
   }
 }
 

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
+import { ScheduleTab } from "./ScheduleTab";
 import {
   Shield,
   LayoutDashboard,
@@ -77,7 +78,7 @@ export default function AdminPage() {
   const [user, setUser] = useState<UserData | null>(null);
   const [stats, setStats] = useState<StatsData | null>(null);
   const [wallpapers, setWallpapers] = useState<WallpaperData[]>([]);
-  const [activeTab, setActiveTab] = useState<"dashboard" | "wallpapers" | "pending" | "ai" | "searches">("dashboard");
+  const [activeTab, setActiveTab] = useState<"dashboard" | "wallpapers" | "pending" | "ai" | "searches" | "schedule">("dashboard");
   const [genCategory, setGenCategory] = useState("Abstract");
   const [genModel, setGenModel] = useState("stable-diffusion-xl");
   const [genCount, setGenCount] = useState(1);
@@ -86,6 +87,16 @@ export default function AdminPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("all");
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [rejectModal, setRejectModal] = useState<{
+    open: boolean;
+    ids: number[];
+    action: "reject" | "delete";
+  }>({ open: false, ids: [], action: "reject" });
+  const [rejectReason, setRejectReason] = useState("");
+  const [bulkActionLoading, setBulkActionLoading] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -113,11 +124,14 @@ export default function AdminPage() {
   useEffect(() => {
     if (!user?.isAdmin) return;
     const status = activeTab === "pending" ? "pending" : statusFilter;
-    fetch(`/api/admin/wallpapers?status=${status}`)
+    const params = new URLSearchParams({ status });
+    if (searchQuery) params.set("search", searchQuery);
+    if (sourceFilter !== "all") params.set("source", sourceFilter);
+    fetch(`/api/admin/wallpapers?${params}`)
       .then((r) => r.json())
       .then((data) => setWallpapers(data.wallpapers || []))
       .catch(() => {});
-  }, [user, activeTab, statusFilter]);
+  }, [user, activeTab, statusFilter, searchQuery, sourceFilter]);
 
   const handleAction = async (id: number, action: string, value?: boolean) => {
     setActionLoading(id);
@@ -200,6 +214,7 @@ export default function AdminPage() {
     { key: "pending", label: "Pending", icon: <Clock size={16} />, count: stats?.pendingWallpapers },
     { key: "ai", label: "AI Engine", icon: <Sparkles size={16} /> },
     { key: "searches", label: "Searches", icon: <Search size={16} /> },
+    { key: "schedule", label: "Schedule", icon: <Clock size={16} /> },
   ];
 
   return (
@@ -328,31 +343,210 @@ export default function AdminPage() {
                   </div>
                 </div>
               )}
+
+              {/* Most Viewed */}
+              {(stats as any).mostViewed?.length > 0 && (
+                <div className="glass rounded-xl p-6">
+                  <h3 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
+                    <Eye size={16} />
+                    Most Viewed (7 days)
+                  </h3>
+                  <div className="space-y-2">
+                    {(stats as any).mostViewed.slice(0, 5).map((item: any) => (
+                      <div key={item.id} className="flex items-center justify-between px-4 py-3 rounded-lg bg-white/3">
+                        <Link href={`/wallpaper/${item.slug}`} className="text-sm text-slate-300 hover:text-white truncate mr-4">
+                          {item.title}
+                        </Link>
+                        <span className="text-xs text-slate-500 shrink-0">{item.value} views</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Most Downloaded */}
+              {(stats as any).mostDownloaded?.length > 0 && (
+                <div className="glass rounded-xl p-6">
+                  <h3 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
+                    <Download size={16} />
+                    Most Downloaded (7 days)
+                  </h3>
+                  <div className="space-y-2">
+                    {(stats as any).mostDownloaded.slice(0, 5).map((item: any) => (
+                      <div key={item.id} className="flex items-center justify-between px-4 py-3 rounded-lg bg-white/3">
+                        <Link href={`/wallpaper/${item.slug}`} className="text-sm text-slate-300 hover:text-white truncate mr-4">
+                          {item.title}
+                        </Link>
+                        <span className="text-xs text-slate-500 shrink-0">{item.value} downloads</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Moderation Rates */}
+              {(stats as any).moderationRates && (
+                <div className="glass rounded-xl p-6">
+                  <h3 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
+                    <Activity size={16} />
+                    Moderation Rates (7 days)
+                  </h3>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="px-4 py-3 rounded-lg bg-green-500/10">
+                      <p className="text-2xl font-bold text-green-400">{(stats as any).moderationRates.approvalRate}%</p>
+                      <p className="text-xs text-slate-500">Approval Rate ({(stats as any).moderationRates.approved})</p>
+                    </div>
+                    <div className="px-4 py-3 rounded-lg bg-red-500/10">
+                      <p className="text-2xl font-bold text-red-400">{(stats as any).moderationRates.rejectionRate}%</p>
+                      <p className="text-xs text-slate-500">Rejection Rate ({(stats as any).moderationRates.rejected})</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Daily Stats Bar Chart */}
+              {(stats as any).dailyStats?.length > 0 && (
+                <div className="glass rounded-xl p-6">
+                  <h3 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
+                    <BarChart3 size={16} />
+                    Daily Activity (7 days)
+                  </h3>
+                  <div className="space-y-3">
+                    {["view", "download", "upload", "search"].map((metric) => {
+                      const days = (stats as any).dailyStats.filter((d: any) => d.metric === metric);
+                      const maxVal = Math.max(...days.map((d: any) => d.value), 1);
+                      return (
+                        <div key={metric} className="space-y-1">
+                          <div className="flex justify-between text-xs">
+                            <span className="text-slate-400 capitalize">{metric}s</span>
+                            <span className="text-slate-500">{days.reduce((a: number, b: any) => a + b.value, 0)}</span>
+                          </div>
+                          <div className="flex gap-1 h-8 items-end">
+                            {days.map((d: any) => (
+                              <div
+                                key={d.date}
+                                className="flex-1 rounded-t"
+                                style={{
+                                  height: `${Math.max((d.value / maxVal) * 100, 4)}%`,
+                                  background: metric === "view" ? "linear-gradient(to top, #3b82f6, #06b6d4)" :
+                                    metric === "download" ? "linear-gradient(to top, #22c55e, #10b981)" :
+                                    metric === "upload" ? "linear-gradient(to top, #a855f7, #d946ef)" :
+                                    "linear-gradient(to top, #f59e0b, #f97316)",
+                                }}
+                                title={`${d.date}: ${d.value}`}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
           {/* Wallpapers Management */}
           {(activeTab === "wallpapers" || activeTab === "pending") && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <h1 className="text-2xl font-bold text-white flex items-center gap-2 shrink-0">
                   {activeTab === "pending" ? <Clock size={24} /> : <ImageIcon size={24} />}
                   {activeTab === "pending" ? "Pending Review" : "All Wallpapers"}
                 </h1>
-                {activeTab === "wallpapers" && (
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  {/* Search input */}
+                  <div className="relative flex-1 sm:flex-initial">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                    <input
+                      type="text"
+                      placeholder="Search title or creator..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full sm:w-48 bg-white/5 border border-white/10 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-300 placeholder:text-slate-600 focus:outline-none focus:border-neon-blue/50"
+                    />
+                  </div>
+                  {/* Source filter */}
                   <select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
+                    value={sourceFilter}
+                    onChange={(e) => setSourceFilter(e.target.value)}
                     className="bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-slate-300 focus:outline-none"
                   >
-                    <option value="all" className="bg-dark-900">All</option>
-                    <option value="approved" className="bg-dark-900">Approved</option>
-                    <option value="pending" className="bg-dark-900">Pending</option>
-                    <option value="rejected" className="bg-dark-900">Rejected</option>
-                    <option value="archived" className="bg-dark-900">Archived</option>
+                    <option value="all" className="bg-dark-900">All Sources</option>
+                    <option value="user" className="bg-dark-900">User</option>
+                    <option value="ai" className="bg-dark-900">AI</option>
                   </select>
-                )}
+                  {/* Status filter (wallpapers tab only) */}
+                  {activeTab === "wallpapers" && (
+                    <select
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value)}
+                      className="bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-slate-300 focus:outline-none"
+                    >
+                      <option value="all" className="bg-dark-900">All</option>
+                      <option value="approved" className="bg-dark-900">Approved</option>
+                      <option value="pending" className="bg-dark-900">Pending</option>
+                      <option value="rejected" className="bg-dark-900">Rejected</option>
+                      <option value="archived" className="bg-dark-900">Archived</option>
+                    </select>
+                  )}
+                </div>
               </div>
+
+              {/* Bulk action bar */}
+              {selectedIds.size > 0 && (
+                <div className="flex items-center gap-3 px-4 py-3 glass rounded-xl border border-neon-blue/20">
+                  <span className="text-sm text-slate-300">
+                    {selectedIds.size} selected
+                  </span>
+                  <button
+                    onClick={async () => {
+                      setBulkActionLoading(true);
+                      try {
+                        await fetch("/api/admin/wallpapers", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            action: "approve",
+                            ids: [...selectedIds],
+                          }),
+                        });
+                        setWallpapers((prev) => prev.filter((w) => !selectedIds.has(w.id)));
+                        setSelectedIds(new Set());
+                      } catch {}
+                      setBulkActionLoading(false);
+                    }}
+                    disabled={bulkActionLoading}
+                    className="px-3 py-1.5 rounded-lg bg-green-500/20 text-green-400 text-xs hover:bg-green-500/30 transition disabled:opacity-50"
+                  >
+                    Approve All
+                  </button>
+                  <button
+                    onClick={() => {
+                      setRejectModal({ open: true, ids: [...selectedIds], action: "reject" });
+                    }}
+                    disabled={bulkActionLoading}
+                    className="px-3 py-1.5 rounded-lg bg-red-500/20 text-red-400 text-xs hover:bg-red-500/30 transition disabled:opacity-50"
+                  >
+                    Reject All
+                  </button>
+                  <button
+                    onClick={() => {
+                      setRejectModal({ open: true, ids: [...selectedIds], action: "delete" });
+                    }}
+                    disabled={bulkActionLoading}
+                    className="px-3 py-1.5 rounded-lg bg-red-500/10 text-red-400 text-xs hover:bg-red-500/20 transition disabled:opacity-50"
+                  >
+                    Delete All
+                  </button>
+                  <button
+                    onClick={() => setSelectedIds(new Set())}
+                    className="px-3 py-1.5 rounded-lg bg-white/5 text-slate-400 text-xs hover:bg-white/10 transition"
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
 
               {wallpapers.length === 0 ? (
                 <div className="glass rounded-xl p-12 text-center">
@@ -362,7 +556,21 @@ export default function AdminPage() {
               ) : (
                 <div className="space-y-3">
                   {wallpapers.map((wp) => (
-                    <div key={wp.id} className="glass rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                    <div key={wp.id} className={`glass rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center gap-4 transition ${selectedIds.has(wp.id) ? "ring-1 ring-neon-blue/40" : ""}`}>
+                      {/* Checkbox */}
+                      <label className="flex items-center gap-2 shrink-0 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(wp.id)}
+                          onChange={() => {
+                            const next = new Set(selectedIds);
+                            if (next.has(wp.id)) next.delete(wp.id);
+                            else next.add(wp.id);
+                            setSelectedIds(next);
+                          }}
+                          className="w-4 h-4 rounded border-white/20 bg-white/5 text-neon-blue focus:ring-neon-blue/50"
+                        />
+                      </label>
                       <div className="relative w-24 h-16 rounded-lg overflow-hidden shrink-0">
                         <Image
                           src={wp.thumbnailUrl || wp.imageUrl}
@@ -643,6 +851,79 @@ export default function AdminPage() {
                       <p className="text-[10px] text-green-400 mt-1">Tracking</p>
                     </div>
                   ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Schedule */}
+          {activeTab === "schedule" && (
+            <ScheduleTab />
+          )}
+
+          {/* Reject Reason Modal */}
+          {rejectModal.open && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+              <div className="glass-strong rounded-2xl p-6 w-full max-w-md mx-4">
+                <h3 className="text-lg font-semibold text-white mb-2">
+                  {rejectModal.action === "reject" ? "Reject Wallpaper" : "Delete Wallpaper"}
+                </h3>
+                <p className="text-sm text-slate-400 mb-4">
+                  {rejectModal.ids.length > 1
+                    ? `${rejectModal.ids.length} wallpapers selected`
+                    : "Provide a reason (required):"}
+                </p>
+                <textarea
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                  placeholder="Enter reason..."
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-slate-300 placeholder:text-slate-600 focus:outline-none focus:border-neon-blue/50 min-h-[100px] resize-none"
+                />
+                <div className="flex items-center justify-end gap-3 mt-4">
+                  <button
+                    onClick={() => {
+                      setRejectModal({ open: false, ids: [], action: "reject" });
+                      setRejectReason("");
+                    }}
+                    className="px-4 py-2 rounded-lg text-sm text-slate-400 hover:text-white transition"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={async () => {
+                      if (!rejectReason.trim()) return;
+                      setBulkActionLoading(true);
+                      try {
+                        const action = rejectModal.action;
+                        const url = "/api/admin/wallpapers";
+                        if (action === "reject") {
+                          await fetch(url, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ action: "reject", ids: rejectModal.ids, reason: rejectReason }),
+                          });
+                          setWallpapers((prev) => prev.filter((w) => !rejectModal.ids.includes(w.id)));
+                        } else {
+                          await fetch(url, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ action: "delete", ids: rejectModal.ids, reason: rejectReason }),
+                          });
+                          setWallpapers((prev) => prev.filter((w) => !rejectModal.ids.includes(w.id)));
+                        }
+                        setSelectedIds(new Set());
+                        setRejectModal({ open: false, ids: [], action: "reject" });
+                        setRejectReason("");
+                        // Refresh stats
+                        fetch("/api/admin/stats").then((r) => r.json()).then(setStats).catch(() => {});
+                      } catch {}
+                      setBulkActionLoading(false);
+                    }}
+                    disabled={!rejectReason.trim() || bulkActionLoading}
+                    className="px-4 py-2 rounded-lg text-sm font-medium bg-red-500/20 text-red-400 hover:bg-red-500/30 transition disabled:opacity-50"
+                  >
+                    {bulkActionLoading ? "Processing..." : "Confirm"}
+                  </button>
                 </div>
               </div>
             </div>

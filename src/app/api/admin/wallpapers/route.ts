@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { wallpapers } from "@/db/schema";
 import { desc, eq, sql } from "drizzle-orm";
 import { isAdminRequest } from "@/lib/admin";
+import { moderationService } from "@/lib/services/ModerationService";
 
 export async function GET(req: NextRequest) {
   const adminId = await isAdminRequest(req);
@@ -14,25 +15,31 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const status = searchParams.get("status") || "all";
     const page = parseInt(searchParams.get("page") || "1");
-    const limit = 20;
-    const offset = (page - 1) * limit;
+    const search = searchParams.get("search") || undefined;
+    const source = searchParams.get("source") || undefined;
+    const creatorIdParam = searchParams.get("creatorId");
+    const dateFrom = searchParams.get("dateFrom") || undefined;
+    const dateTo = searchParams.get("dateTo") || undefined;
 
-    let query = db.select().from(wallpapers).$dynamic();
-
-    if (status !== "all") {
-      query = query.where(eq(wallpapers.status, status as "pending" | "approved" | "rejected" | "archived" | "deleted"));
-    }
-
-    const results = await query.orderBy(desc(wallpapers.createdAt)).limit(limit).offset(offset);
-
-    const countResult = await db.select({ count: sql<number>`count(*)` }).from(wallpapers);
+    const result = await moderationService.getQueue({
+      page,
+      limit: 20,
+      search,
+      source,
+      status,
+      creatorId: creatorIdParam ? parseInt(creatorIdParam) : null,
+      dateFrom: dateFrom ?? null,
+      dateTo: dateTo ?? null,
+    });
 
     return NextResponse.json({
-      wallpapers: results,
-      total: Number(countResult[0]?.count || 0),
+      wallpapers: result.items,
+      total: result.total,
+      page: result.page,
+      totalPages: result.totalPages,
     });
   } catch (error) {
-    console.error("Admin wallpapers error:", error);
+    console.error("Admin wallpapers GET error:", error);
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }
@@ -45,21 +52,30 @@ export async function PATCH(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { id, status, isFeatured } = body;
+    const { id, status, isFeatured, rejectReason } = body;
 
     if (!id) {
       return NextResponse.json({ error: "ID required" }, { status: 400 });
     }
 
-    if (status !== undefined) {
+    // Use ModerationService for status changes (logs the action)
+    if (status === "approved") {
+      await moderationService.approve(id, adminId, rejectReason);
+    } else if (status === "rejected") {
+      if (!rejectReason) {
+        return NextResponse.json({ error: "Reject reason is required" }, { status: 400 });
+      }
+      await moderationService.reject(id, adminId, rejectReason);
+    } else if (status !== undefined) {
+      // Other status changes (archived, etc.) — direct update
       await db.execute(
-        sql`UPDATE wallpapers SET status = ${status}, updated_at = NOW() WHERE id = ${id}`
+        sql`UPDATE wallpapers SET status = ${status}, updated_at = NOW() WHERE id = ${id}`,
       );
     }
 
     if (isFeatured !== undefined) {
       await db.execute(
-        sql`UPDATE wallpapers SET is_featured = ${isFeatured}, updated_at = NOW() WHERE id = ${id}`
+        sql`UPDATE wallpapers SET is_featured = ${isFeatured}, updated_at = NOW() WHERE id = ${id}`,
       );
     }
 
@@ -78,16 +94,62 @@ export async function DELETE(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { id } = body;
+    const { id, reason } = body;
 
     if (!id) {
       return NextResponse.json({ error: "ID required" }, { status: 400 });
     }
 
-    await db.execute(sql`DELETE FROM wallpapers WHERE id = ${id}`);
+    await moderationService.remove(id, adminId, reason);
+
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Admin delete error:", error);
+    return NextResponse.json({ error: "Failed" }, { status: 500 });
+  }
+}
+
+/**
+ * POST /api/admin/wallpapers — Bulk actions
+ *
+ * Body: { action: "approve" | "reject" | "delete", ids: number[], reason?: string }
+ */
+export async function POST(req: NextRequest) {
+  const adminId = await isAdminRequest(req);
+  if (!adminId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+
+  try {
+    const body = await req.json();
+    const { action, ids, reason } = body;
+
+    if (!action || !ids || !Array.isArray(ids) || ids.length === 0) {
+      return NextResponse.json({ error: "action and ids[] are required" }, { status: 400 });
+    }
+
+    let count = 0;
+
+    switch (action) {
+      case "approve":
+        count = await moderationService.bulkApprove(ids, adminId);
+        break;
+      case "reject":
+        if (!reason) {
+          return NextResponse.json({ error: "Reason is required for rejection" }, { status: 400 });
+        }
+        count = await moderationService.bulkReject(ids, adminId, reason);
+        break;
+      case "delete":
+        count = await moderationService.bulkDelete(ids, adminId, reason);
+        break;
+      default:
+        return NextResponse.json({ error: `Unknown action: ${action}` }, { status: 400 });
+    }
+
+    return NextResponse.json({ success: true, count });
+  } catch (error) {
+    console.error("Admin bulk action error:", error);
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }

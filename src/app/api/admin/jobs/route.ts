@@ -1,0 +1,63 @@
+import { NextRequest, NextResponse } from "next/server";
+import { isAdminRequest } from "@/lib/admin";
+import { jobQueueService } from "@/lib/services/JobQueueService";
+
+/**
+ * GET /api/admin/jobs
+ *
+ * Returns job queue status counts.
+ */
+export async function GET(req: NextRequest) {
+  const adminId = await isAdminRequest(req);
+  if (!adminId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+
+  try {
+    const status = await jobQueueService.getStatus();
+    return NextResponse.json(status);
+  } catch (error) {
+    console.error("Jobs GET error:", error);
+    return NextResponse.json({ error: "Failed to get queue status" }, { status: 500 });
+  }
+}
+
+/**
+ * POST /api/admin/jobs
+ *
+ * Process pending jobs or retry failed ones.
+ * Body: { action: "process" | "retry" }
+ */
+export async function POST(req: NextRequest) {
+  const adminId = await isAdminRequest(req);
+  if (!adminId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+
+  try {
+    const body = await req.json().catch(() => ({}));
+    const action = body.action || "process";
+
+    if (action === "process") {
+      const result = await jobQueueService.processAll();
+      return NextResponse.json({
+        message: "Jobs processed",
+        processed: result.processed,
+        failed: result.failed,
+      });
+    }
+
+    if (action === "retry") {
+      const reset = await jobQueueService.retryFailed();
+      return NextResponse.json({
+        message: "Failed jobs reset",
+        reset,
+      });
+    }
+
+    return NextResponse.json({ error: "Invalid action" }, { status: 400 });
+  } catch (error) {
+    console.error("Jobs POST error:", error);
+    return NextResponse.json({ error: "Failed to process jobs" }, { status: 500 });
+  }
+}
