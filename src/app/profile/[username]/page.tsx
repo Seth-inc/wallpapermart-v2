@@ -77,7 +77,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         const profileData = await profileRes.json();
         setProfile(profileData.user);
 
-        const wpRes = await fetch(`/api/wallpapers?limit=20`);
+        const wpRes = await fetch(`/api/wallpapers?limit=20&creatorId=${profileData.user.id}`);
         const wpData = await wpRes.json();
         setWallpapers(wpData.wallpapers || []);
       } catch (err) { console.error(err); }

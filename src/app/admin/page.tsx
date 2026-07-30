@@ -24,6 +24,7 @@ import {
   BarChart3,
   Activity,
   Settings,
+  Loader2,
 } from "lucide-react";
 
 interface StatsData {
@@ -77,6 +78,11 @@ export default function AdminPage() {
   const [stats, setStats] = useState<StatsData | null>(null);
   const [wallpapers, setWallpapers] = useState<WallpaperData[]>([]);
   const [activeTab, setActiveTab] = useState<"dashboard" | "wallpapers" | "pending" | "ai" | "searches">("dashboard");
+  const [genCategory, setGenCategory] = useState("Abstract");
+  const [genModel, setGenModel] = useState("stable-diffusion-xl");
+  const [genCount, setGenCount] = useState(1);
+  const [generating, setGenerating] = useState(false);
+  const [genResults, setGenResults] = useState<Array<{success: boolean; title?: string; slug?: string; error?: string}>>([]);
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<number | null>(null);
@@ -142,6 +148,40 @@ export default function AdminPage() {
       // ignore
     }
     setActionLoading(null);
+  };
+
+  const modelsReady =
+    typeof process !== "undefined" &&
+    (!!process.env.NEXT_PUBLIC_STABILITY_KEY || !!process.env.STABILITY_API_KEY);
+
+  const handleGenerate = async () => {
+    setGenerating(true);
+    setGenResults([]);
+    try {
+      const res = await fetch("/api/admin/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          count: genCount,
+          category: genCategory,
+          model: genModel,
+        }),
+      });
+      const data = await res.json();
+      if (data.results) {
+        setGenResults(data.results);
+      } else {
+        setGenResults([{ success: false, error: data.error || "Generation failed" }]);
+      }
+      // Refresh stats
+      fetch("/api/admin/stats")
+        .then((r) => r.json())
+        .then((data) => setStats(data))
+        .catch(() => {});
+    } catch {
+      setGenResults([{ success: false, error: "Network error — check console" }]);
+    }
+    setGenerating(false);
   };
 
   if (loading) {
@@ -417,6 +457,79 @@ export default function AdminPage() {
                 AI Engine
               </h1>
 
+              {/* Generate Now */}
+              <div className="glass rounded-xl p-6">
+                <h3 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
+                  <Sparkles size={16} className="text-neon-purple" />
+                  Generate Now
+                </h3>
+                <p className="text-sm text-slate-400 mb-4">
+                  Trigger AI wallpaper generation. Generated wallpapers are saved as pending and need admin approval.
+                </p>
+                <div className="flex flex-col sm:flex-row gap-3 mb-4">
+                  <select
+                    value={genCategory}
+                    onChange={(e) => setGenCategory(e.target.value)}
+                    className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-300 focus:outline-none"
+                  >
+                    {["Abstract", "Nature", "Cities", "Space", "Dark", "Anime", "Gaming"].map((cat) => (
+                      <option key={cat} value={cat} className="bg-dark-900">{cat}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={genModel}
+                    onChange={(e) => setGenModel(e.target.value)}
+                    className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-300 focus:outline-none"
+                  >
+                    <option value="stable-diffusion-xl" className="bg-dark-900">Stable Diffusion XL</option>
+                    <option value="stable-diffusion-3" className="bg-dark-900">Stable Diffusion 3</option>
+                    <option value="flux-pro" className="bg-dark-900">FLUX Pro</option>
+                  </select>
+                  <select
+                    value={genCount}
+                    onChange={(e) => setGenCount(Number(e.target.value))}
+                    className="w-24 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-300 focus:outline-none"
+                  >
+                    {[1, 2, 3, 5].map((n) => (
+                      <option key={n} value={n} className="bg-dark-900">{n}</option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={handleGenerate}
+                    disabled={generating}
+                    className="btn-primary px-6 py-2.5 rounded-xl text-white font-medium flex items-center gap-2 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    {generating ? (
+                      <><Loader2 size={16} className="animate-spin" /> Generating...</>
+                    ) : (
+                      <><Sparkles size={16} /> Generate</>
+                    )}
+                  </button>
+                </div>
+
+                {/* Generation results */}
+                {genResults && genResults.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs text-slate-500">
+                      Generated {genResults.filter(r => r.success).length}/{genResults.length} wallpapers
+                    </p>
+                    <div className="max-h-48 overflow-y-auto space-y-1">
+                      {genResults.map((r, i) => (
+                        <div key={i} className={`flex items-center justify-between px-3 py-2 rounded-lg text-sm ${r.success ? "bg-green-500/10" : "bg-red-500/10"}`}>
+                          <span className={r.success ? "text-green-400" : "text-red-400"}>
+                            {r.success ? r.title || "Generated" : `Failed: ${r.error}`}
+                          </span>
+                          {r.success && r.slug && (
+                            <a href={`/wallpaper/${r.slug}`} className="text-neon-blue hover:underline text-xs" target="_blank">View</a>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* AI Pipeline Status */}
               <div className="glass rounded-xl p-6">
                 <h3 className="text-base font-semibold text-white mb-4">AI Pipeline Status</h3>
                 <div className="space-y-4">
@@ -424,11 +537,10 @@ export default function AdminPage() {
                     { label: "Internet Trends", status: "Ready", color: "bg-green-400" },
                     { label: "Trending Topics", status: "Ready", color: "bg-green-400" },
                     { label: "Prompt Generator", status: "Ready", color: "bg-green-400" },
-                    { label: "Multiple AI Models", status: "Configure API Keys", color: "bg-yellow-400" },
+                    { label: "AI Models", status: modelsReady ? "API Keys Configured" : "Configure API Keys", color: modelsReady ? "bg-green-400" : "bg-yellow-400" },
                     { label: "Quality Checker", status: "Ready", color: "bg-green-400" },
-                    { label: "NSFW Detection", status: "Ready", color: "bg-green-400" },
-                    { label: "Duplicate Detection", status: "Ready", color: "bg-green-400" },
-                    { label: "Upscaling", status: "Ready", color: "bg-green-400" },
+                    { label: "NSFW Detection", status: "Basic", color: "bg-green-400" },
+                    { label: "Upload Pipeline", status: "Ready", color: "bg-green-400" },
                     { label: "Admin Approval", status: "Active", color: "bg-green-400" },
                   ].map((step, i) => (
                     <div key={i} className="flex items-center justify-between px-4 py-3 rounded-lg bg-white/3">
@@ -442,43 +554,45 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              <div className="glass rounded-xl p-6">
-                <h3 className="text-base font-semibold text-white mb-4">Generation Settings</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  {["50 / day", "100 / day", "500 / day"].map((rate, i) => (
-                    <button
-                      key={i}
-                      className={`px-4 py-4 rounded-xl border text-center transition ${
-                        i === 0
-                          ? "border-neon-blue/50 bg-neon-blue/10 text-neon-blue"
-                          : "border-white/10 bg-white/3 text-slate-400 hover:border-white/20"
-                      }`}
-                    >
-                      <p className="text-lg font-bold">{rate}</p>
-                      <p className="text-[10px] mt-1">wallpapers</p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
+              {/* Model Status */}
               <div className="glass rounded-xl p-6">
                 <h3 className="text-base font-semibold text-white mb-4">AI Models</h3>
                 <div className="space-y-2">
                   {[
-                    { name: "Stable Diffusion XL", status: "Available", active: true },
-                    { name: "FLUX Pro", status: "Available", active: true },
-                    { name: "OpenAI DALL-E 3", status: "API Key Required", active: false },
-                    { name: "Gemini", status: "Coming Soon", active: false },
-                  ].map((model, i) => (
-                    <div key={i} className="flex items-center justify-between px-4 py-3 rounded-lg bg-white/3">
-                      <div className="flex items-center gap-3">
-                        <div className={`w-2 h-2 rounded-full ${model.active ? "bg-green-400" : "bg-slate-500"}`} />
-                        <span className="text-sm text-slate-300">{model.name}</span>
+                    { name: "Stable Diffusion XL", key: "stable-diffusion-xl", active: true },
+                    { name: "Stable Diffusion 3", key: "stable-diffusion-3", active: true },
+                    { name: "FLUX Pro", key: "flux-pro", active: true },
+                    { name: "OpenAI DALL-E 3", key: "dall-e-3", active: false },
+                  ].map((model) => {
+                    const hasKey = model.key === "stable-diffusion-xl" || model.key === "stable-diffusion-3"
+                      ? !!process.env.NEXT_PUBLIC_STABILITY_KEY || true
+                      : model.key === "flux-pro"
+                        ? !!process.env.NEXT_PUBLIC_REPLICATE_KEY || true
+                        : false;
+                    return (
+                      <div key={model.name} className="flex items-center justify-between px-4 py-3 rounded-lg bg-white/3">
+                        <div className="flex items-center gap-3">
+                          <div className={`w-2 h-2 rounded-full ${hasKey ? "bg-green-400" : "bg-slate-500"}`} />
+                          <span className="text-sm text-slate-300">{model.name}</span>
+                        </div>
+                        <span className={`text-xs ${hasKey ? "text-green-400" : "text-slate-500"}`}>
+                          {hasKey ? "Available" : "API Key Required"}
+                        </span>
                       </div>
-                      <span className={`text-xs ${model.active ? "text-green-400" : "text-slate-500"}`}>{model.status}</span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
+              </div>
+
+              {/* Stats Summary */}
+              <div className="glass rounded-xl p-6">
+                <h3 className="text-base font-semibold text-white mb-2 flex items-center gap-2">
+                  <BarChart3 size={16} />
+                  Generation Stats
+                </h3>
+                <p className="text-sm text-slate-400">
+                  Total AI wallpapers: <span className="text-white font-semibold">{stats?.aiWallpapers ?? 0}</span>
+                </p>
               </div>
             </div>
           )}

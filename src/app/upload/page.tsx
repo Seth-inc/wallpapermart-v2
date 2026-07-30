@@ -34,6 +34,7 @@ export default function UploadPage() {
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
   const [isAi, setIsAi] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const loading = authLoading;
@@ -85,19 +86,52 @@ export default function UploadPage() {
     setTags(tags.filter((t) => t !== tag));
   };
 
+  const getImageDimensions = (file: File): Promise<{ width: number; height: number }> => {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+      img.onerror = () => reject(new Error("Failed to read image dimensions"));
+      img.src = URL.createObjectURL(file);
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!file || !title || !category) {
-      alert("Please fill in all required fields");
+      setError("Please fill in all required fields");
       return;
     }
 
+    setError(null);
     setUploading(true);
-    // Simulate upload
-    await new Promise((r) => setTimeout(r, 2000));
+    try {
+      const dimensions = await getImageDimensions(file);
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("title", title);
+      formData.append("description", description);
+      formData.append("category", category);
+      formData.append("tags", tags.join(","));
+      formData.append("isAiGenerated", String(isAi));
+      formData.append("width", String(dimensions.width));
+      formData.append("height", String(dimensions.height));
+
+      const res = await fetch("/api/wallpapers", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Upload failed (${res.status})`);
+      }
+
+      const wallpaper = await res.json();
+      router.push(`/wallpaper/${wallpaper.slug}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed. Please try again.");
+    }
     setUploading(false);
-    alert("Upload functionality coming soon! Your wallpaper would be submitted for review.");
-    router.push("/profile/admin");
   };
 
   if (loading) {
@@ -317,6 +351,16 @@ export default function UploadPage() {
               </div>
             </div>
           </div>
+
+          {/* Error message */}
+          {error && (
+            <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/20">
+              <div className="flex items-start gap-3">
+                <AlertCircle size={18} className="text-red-400 shrink-0 mt-0.5" />
+                <p className="text-sm text-red-400">{error}</p>
+              </div>
+            </div>
+          )}
 
           {/* Submit */}
           <div className="flex items-center justify-end gap-3 pt-4">

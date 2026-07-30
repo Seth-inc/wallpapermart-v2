@@ -1,0 +1,49 @@
+import { NextRequest, NextResponse } from "next/server";
+import { isAdminRequest } from "@/lib/admin";
+import { generationService } from "@/lib/services/GenerationService";
+
+/**
+ * POST /api/admin/generate
+ *
+ * Admin-only endpoint to trigger AI wallpaper generation.
+ * Body: { count, category, style, model }
+ */
+export async function POST(req: NextRequest) {
+  const adminId = await isAdminRequest(req);
+  if (!adminId) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+
+  try {
+    const body = await req.json();
+    const count = Math.min(Math.max(body.count ?? 1, 1), 10);
+    const category = body.category || "Abstract";
+    const style = body.style || undefined;
+    const model = body.model || "stable-diffusion-xl";
+
+    const results = await generationService.generateBatch({
+      model,
+      category,
+      style,
+      count,
+    });
+
+    const succeeded = results.filter((r) => r.success);
+    const failed = results.filter((r) => !r.success);
+
+    return NextResponse.json({
+      results,
+      summary: {
+        total: results.length,
+        succeeded: succeeded.length,
+        failed: failed.length,
+      },
+    });
+  } catch (error) {
+    console.error("Admin generate error:", error);
+    return NextResponse.json(
+      { error: "Generation request failed" },
+      { status: 500 },
+    );
+  }
+}

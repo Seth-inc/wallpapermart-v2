@@ -107,15 +107,38 @@ export default function WallpaperPage({ params }: { params: Promise<{ slug: stri
     fetchWallpaper();
   }, [slug]);
 
+  // Fetch like status on mount
+  useEffect(() => {
+    const fetchLikeStatus = async () => {
+      try {
+        const res = await fetch(`/api/wallpapers/${slug}/like`);
+        if (res.ok) {
+          const data = await res.json();
+          setLiked(data.liked);
+        }
+      } catch {
+        // ignore
+      }
+    };
+    fetchLikeStatus();
+  }, [slug]);
+
   const handleLike = async () => {
-    if (liked) return;
-    setLiked(true);
-    setLikeCount((c) => c + 1);
+    // Optimistic toggle
+    setLiked((prev) => !prev);
+    setLikeCount((c) => (liked ? c - 1 : c + 1));
     try {
-      await fetch(`/api/wallpapers/${slug}/like`, { method: "POST" });
+      const res = await fetch(`/api/wallpapers/${slug}/like`, { method: "POST" });
+      if (res.ok) {
+        const data = await res.json();
+        // Sync with server response
+        setLiked(data.liked);
+        setLikeCount(data.likes);
+      }
     } catch {
-      setLiked(false);
-      setLikeCount((c) => c - 1);
+      // Revert on error
+      setLiked((prev) => !prev);
+      setLikeCount((c) => (liked ? c + 1 : c - 1));
     }
   };
 

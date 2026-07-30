@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/db";
-import { wallpapers } from "@/db/schema";
-import { desc, eq, ilike, or, sql, asc } from "drizzle-orm";
+import { getSession } from "@/lib/session";
+import { uploadService } from "@/lib/services/UploadService";
+import { wallpaperService } from "@/lib/services/WallpaperService";
 
 export async function GET(req: NextRequest) {
   try {
@@ -13,69 +13,81 @@ export async function GET(req: NextRequest) {
     const sort = searchParams.get("sort") || "latest";
     const featured = searchParams.get("featured");
     const aiOnly = searchParams.get("ai");
-    const offset = (page - 1) * limit;
+    const creatorIdParam = searchParams.get("creatorId");
 
-    let query = db
-      .select()
-      .from(wallpapers)
-      .where(eq(wallpapers.status, "approved"))
-      .$dynamic();
-
-    if (category) {
-      query = query.where(eq(wallpapers.category, category));
-    }
-
-    if (search) {
-      query = query.where(
-        or(
-          ilike(wallpapers.title, `%${search}%`),
-          ilike(wallpapers.description, `%${search}%`),
-          ilike(wallpapers.category, `%${search}%`),
-          sql`${wallpapers.tags}::text ILIKE ${"%" + search + "%"}`
-        )
-      );
-    }
-
-    if (featured === "true") {
-      query = query.where(eq(wallpapers.isFeatured, true));
-    }
-
-    if (aiOnly === "true") {
-      query = query.where(eq(wallpapers.isAiGenerated, true));
-    }
-
-    switch (sort) {
-      case "popular":
-        query = query.orderBy(desc(wallpapers.downloads));
-        break;
-      case "trending":
-        query = query.orderBy(desc(wallpapers.views));
-        break;
-      case "liked":
-        query = query.orderBy(desc(wallpapers.likes));
-        break;
-      case "oldest":
-        query = query.orderBy(asc(wallpapers.createdAt));
-        break;
-      default:
-        query = query.orderBy(desc(wallpapers.createdAt));
-    }
-
-    const results = await query.limit(limit).offset(offset);
-
-    const countResult = await db
-      .select({ count: sql<number>`count(*)` })
-      .from(wallpapers)
-      .where(eq(wallpapers.status, "approved"));
-
-    return NextResponse.json({
-      wallpapers: results,
-      total: Number(countResult[0]?.count || 0),
+    const result = await wallpaperService.getWallpapers({
       page,
-      totalPages: Math.ceil(Number(countResult[0]?.count || 0) / limit),
+      limit,
+      category,
+      search,
+      sort,
+      featured,
+      aiOnly,
+      creatorId: creatorIdParam ? parseInt(creatorIdParam) : null,
     });
+
+    return NextResponse.json(result);
   } catch (error) {
     console.error("Wallpapers GET error:", error);
     return NextResponse.json({ error: "Failed to fetch wallpapers" }, { status: 500 });
+  }
+}
+
+/**
+ * POST — Upload a new wallpaper.
+ *
+ * Accepts multipart/form-data with the image file and metadata fields.
+ * Requires authentication.  Server-authoritative validation via sharp.
+ */
+export async function POST(req: NextRequest) {
+  // 1. Verify authentication
+  const session = await getSession();
+  if (!session) {
+    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+  }
+
+  try {
+    const form = await req.formData();
+
+    const file = form.get("file") as File | null;
+    if (!file) {
+      return NextResponse.json({ error: "File is required" }, { status: 400 });
+    }
+
+    const title = (form.get("title") as string)?.trim();
+    if (!title) {
+      return NextResponse.json({ error: "Title is required" }, { status: 400 });
+    }
+
+    const category = (form.get("category") as string)?.trim();
+    if (!category) {
+      return NextResponse.json({ error: "Category is required" }, { status: 400 });
+    }
+
+    // Convert file to buffer for server-side validation
+    const arrayBuffer = await file.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+
+    const result = await uploadService.handleUpload({
+      file: buffer,
+      mimeType: file.type,
+      title,
+      description: (form.get("description") as string) || null,
+      category,
+      tags: (form.get("tags") as string) || [],
+      isAiGenerated: form.get("isAiGenerated") === "true",
+      source: "user",
+      creatorId: session.id,
+      creatorName: session.username,
+    });
+
+    return NextResponse.json(result.wallpaper, { status: 201 });
+  } catch (error: unknown) {
+    console.error("Wallpapers POST error:", error);
+    const message =
+      error && typeof error === "object" && "message" in error
+        ? (error as Error).message
+        : "Upload failed";
+    return NextResponse.json({ error: message }, { status: 400 });
   }
 }

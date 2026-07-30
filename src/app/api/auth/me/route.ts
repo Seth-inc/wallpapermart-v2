@@ -1,9 +1,12 @@
-import { NextResponse } from "next/server";
-import { db } from "@/db";
-import { users } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
+import { userService } from "@/lib/services/UserService";
 
+/**
+ * GET /api/auth/me
+ *
+ * Returns the current authenticated user's profile, or null if not logged in.
+ */
 export async function GET() {
   try {
     const session = await getSession();
@@ -12,26 +15,59 @@ export async function GET() {
       return NextResponse.json({ user: null });
     }
 
-    const result = await db
-      .select({
-        id: users.id,
-        email: users.email,
-        username: users.username,
-        displayName: users.displayName,
-        isAdmin: users.isAdmin,
-        avatar: users.avatar,
-        bio: users.bio,
-        totalUploads: users.totalUploads,
-        totalDownloads: users.totalDownloads,
-        createdAt: users.createdAt,
-      })
-      .from(users)
-      .where(eq(users.id, session.id))
-      .limit(1);
-
-    return NextResponse.json({ user: result[0] || null });
+    const user = await userService.getUserById(session.id);
+    return NextResponse.json({ user });
   } catch (error) {
     console.error("Auth me error:", error);
     return NextResponse.json({ user: null });
+  }
+}
+
+/**
+ * PATCH /api/auth/me
+ *
+ * Update the current user's profile (displayName, bio, avatar).
+ * Requires authentication.
+ */
+export async function PATCH(req: NextRequest) {
+  try {
+    const session = await getSession();
+
+    if (!session) {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+
+    const body = await req.json();
+    const { displayName, bio } = body;
+
+    // Only allow updating certain fields
+    const update: { displayName?: string | null; bio?: string | null } = {};
+
+    if (displayName !== undefined) {
+      if (typeof displayName !== "string" || displayName.length > 150) {
+        return NextResponse.json(
+          { error: "Display name must be a string with max 150 characters" },
+          { status: 400 },
+        );
+      }
+      update.displayName = displayName.trim() || null;
+    }
+
+    if (bio !== undefined) {
+      if (typeof bio !== "string" || bio.length > 500) {
+        return NextResponse.json(
+          { error: "Bio must be a string with max 500 characters" },
+          { status: 400 },
+        );
+      }
+      update.bio = bio.trim() || null;
+    }
+
+    const updatedUser = await userService.updateProfile(session.id, update);
+
+    return NextResponse.json({ user: updatedUser });
+  } catch (error) {
+    console.error("Auth me PATCH error:", error);
+    return NextResponse.json({ error: "Failed to update profile" }, { status: 500 });
   }
 }

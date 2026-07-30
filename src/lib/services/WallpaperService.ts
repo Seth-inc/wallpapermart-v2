@@ -1,0 +1,173 @@
+import { db } from "@/db";
+import { wallpapers, searchLogs } from "@/db/schema";
+import { desc, eq, ilike, or, sql, asc, and } from "drizzle-orm";
+
+type WallpaperStatus = "pending" | "approved" | "rejected" | "archived" | "deleted";
+
+export interface WallpaperFilters {
+  page?: number;
+  limit?: number;
+  category?: string | null;
+  search?: string | null;
+  sort?: string;
+  featured?: string | null;
+  aiOnly?: string | null;
+  status?: WallpaperStatus;
+  creatorId?: number | null;
+}
+
+export interface PaginatedResult<T> {
+  wallpapers: T[];
+  total: number;
+  page: number;
+  totalPages: number;
+}
+
+export interface RelatedResult {
+  wallpaper: typeof wallpapers.$inferSelect & { views: number };
+  related: (typeof wallpapers.$inferSelect)[];
+}
+
+/**
+ * WallpaperService — business logic for querying wallpapers.
+ *
+ * All read operations go through here so API routes stay thin
+ * and query logic is reusable.
+ */
+export class WallpaperService {
+  /**
+   * Get a paginated, filtered list of wallpapers.
+   *
+   * By default only returns approved wallpapers.
+   */
+  async getWallpapers(
+    filters: WallpaperFilters,
+  ): Promise<PaginatedResult<typeof wallpapers.$inferSelect>> {
+    const {
+      page = 1,
+      limit = 20,
+      category,
+      search,
+      sort = "latest",
+      featured,
+      aiOnly,
+      status = "approved",
+      creatorId,
+    } = filters;
+
+    const offset = (page - 1) * limit;
+
+    // Build the query dynamically
+    const conditions = [eq(wallpapers.status, status)];
+
+    if (category) {
+      conditions.push(eq(wallpapers.category, category));
+    }
+
+    if (search) {
+      const searchCondition = or(
+        ilike(wallpapers.title, `%${search}%`),
+        ilike(wallpapers.description, `%${search}%`),
+        ilike(wallpapers.category, `%${search}%`),
+        sql`${wallpapers.tags}::text ILIKE ${"%" + search + "%"}`,
+      );
+      if (searchCondition) conditions.push(searchCondition);
+    }
+
+    if (featured === "true") {
+      conditions.push(eq(wallpapers.isFeatured, true));
+    }
+
+    if (aiOnly === "true") {
+      conditions.push(eq(wallpapers.isAiGenerated, true));
+    }
+
+    if (creatorId) {
+      conditions.push(eq(wallpapers.creatorId, creatorId));
+    }
+
+    const where = and(...conditions) ?? sql`true`;
+
+    // Sort
+    let orderBy;
+    switch (sort) {
+      case "popular":
+        orderBy = desc(wallpapers.downloads);
+        break;
+      case "trending":
+        orderBy = desc(wallpapers.views);
+        break;
+      case "liked":
+        orderBy = desc(wallpapers.likes);
+        break;
+      case "oldest":
+        orderBy = asc(wallpapers.createdAt);
+        break;
+      default:
+        orderBy = desc(wallpapers.createdAt);
+    }
+
+    const results = await db
+      .select()
+      .from(wallpapers)
+      .where(where)
+      .orderBy(orderBy)
+      .limit(limit)
+      .offset(offset);
+
+    const [countResult] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(wallpapers)
+      .where(where);
+
+    return {
+      wallpapers: results,
+      total: Number(countResult?.count ?? 0),
+      page,
+      totalPages: Math.ceil(Number(countResult?.count ?? 0) / limit),
+    };
+  }
+
+  /**
+   * Get a single wallpaper by slug, along with related wallpapers.
+   * Increments the view count.
+   */
+  async getWallpaperBySlug(slug: string): Promise<RelatedResult | null> {
+    const results = await db
+      .select()
+      .from(wallpapers)
+      .where(and(eq(wallpapers.slug, slug), eq(wallpapers.status, "approved")))
+      .limit(1);
+
+    if (results.length === 0) return null;
+
+    const wallpaper = results[0];
+
+    // Increment views
+    await db.execute(
+      sql`UPDATE wallpapers SET views = views + 1 WHERE slug = ${slug}`,
+    );
+
+    // Get related wallpapers (same category)
+    const related = await db
+      .select()
+      .from(wallpapers)
+      .where(eq(wallpapers.category, wallpaper.category!))
+      .limit(8);
+
+    return {
+      wallpaper: { ...wallpaper, views: wallpaper.views + 1 },
+      related: related.filter((r) => r.id !== wallpaper.id).slice(0, 6),
+    };
+  }
+
+  /**
+   * Log a search query and its result count for trend analysis.
+   */
+  async logSearch(query: string, results: number): Promise<void> {
+    await db.insert(searchLogs).values({ query, results });
+  }
+}
+
+/** Singleton export */
+export const wallpaperService = new WallpaperService();
