@@ -39,7 +39,7 @@ export default function RegisterPage() {
     setLoading(false);
   };
 
-  const passwordStrength = password.length >= 8 ? "strong" : password.length >= 6 ? "medium" : "weak";
+  const passwordStrength = password.length >= 12 ? "strong" : password.length >= 8 ? "medium" : "weak";
 
   return (
     <div className="min-h-screen relative overflow-hidden">
@@ -97,7 +97,7 @@ export default function RegisterPage() {
                 <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block font-medium">Password</label>
                 <div className="relative group">
                   <Lock size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-neon-blue transition-colors" />
-                  <input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} className="w-full pl-12 pr-12 py-3.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 transition-all" placeholder="••••••••" required minLength={6} />
+                  <input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} className="w-full pl-12 pr-12 py-3.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 transition-all" placeholder="••••••••" required minLength={12} />
                   <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white transition-colors">
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>

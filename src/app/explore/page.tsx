@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import AppLayout from "@/components/AppLayout";
 import WallpaperGrid from "@/components/WallpaperGrid";
 import { Filter, SlidersHorizontal, Loader2, Compass, ChevronLeft, ChevronRight } from "lucide-react";
@@ -52,26 +52,25 @@ export default function ExplorePage() {
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
 
-  const fetchWallpapers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ sort, page: page.toString(), limit: "24" });
-      if (category !== "All") params.set("category", category);
-
-      const res = await fetch(`/api/wallpapers?${params}`);
-      const data = await res.json();
-      setWallpapers(data.wallpapers || []);
-      setTotalPages(data.totalPages || 1);
-      setTotal(data.total || 0);
-    } catch {
-      setWallpapers([]);
-    }
-    setLoading(false);
-  }, [sort, category, page]);
-
   useEffect(() => {
+    const fetchWallpapers = async () => {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams({ sort, page: page.toString(), limit: "24" });
+        if (category !== "All") params.set("category", category);
+
+        const res = await fetch(`/api/wallpapers?${params}`);
+        const data = await res.json();
+        setWallpapers(data.wallpapers || []);
+        setTotalPages(data.totalPages || 1);
+        setTotal(data.total || 0);
+      } catch {
+        setWallpapers([]);
+      }
+      setLoading(false);
+    };
     fetchWallpapers();
-  }, [fetchWallpapers]);
+  }, [sort, category, page]);
 
   return (
     <AppLayout>

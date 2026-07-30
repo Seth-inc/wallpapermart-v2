@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
+import { createSession } from "@/lib/session";
 
 export async function POST(req: NextRequest) {
   try {
@@ -30,15 +31,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
 
-    const token = Buffer.from(JSON.stringify({
+    // Create signed session
+    const sessionCookie = await createSession({
       id: user.id,
       email: user.email,
-      ts: Date.now()
-    })).toString("base64");
+      username: user.username,
+      isAdmin: user.isAdmin,
+    });
 
     const response = NextResponse.json({
       success: true,
-      token,
       user: {
         id: user.id,
         email: user.email,
@@ -52,13 +54,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    response.cookies.set("auth_token", token, {
-      httpOnly: false, // Allow JS to read it as backup
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 7,
-      path: "/",
-    });
+    response.cookies.set(sessionCookie.name, sessionCookie.value, sessionCookie.options);
 
     return response;
   } catch (error) {

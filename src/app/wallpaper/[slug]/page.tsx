@@ -88,19 +88,23 @@ export default function WallpaperPage({ params }: { params: Promise<{ slug: stri
   const [selectedResolution, setSelectedResolution] = useState<string>("");
 
   useEffect(() => {
-    setLoading(true);
-    fetch(`/api/wallpapers/${slug}`)
-      .then((r) => r.json())
-      .then((data) => {
+    const fetchWallpaper = async () => {
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/wallpapers/${slug}`);
+        const data = await res.json();
         if (data.wallpaper) {
           setWallpaper(data.wallpaper);
           setRelated(data.related || []);
           setLikeCount(data.wallpaper.likes || 0);
           setDownloadCount(data.wallpaper.downloads || 0);
         }
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
+      } catch {
+        // ignore
+      }
+      setLoading(false);
+    };
+    fetchWallpaper();
   }, [slug]);
 
   const handleLike = async () => {

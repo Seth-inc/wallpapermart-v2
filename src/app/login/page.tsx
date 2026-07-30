@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import { useAuth } from "@/components/AuthProvider";
-import { LogIn, Mail, Lock, AlertCircle, Loader2, Eye, EyeOff, Sparkles } from "lucide-react";
+import { LogIn, Mail, Lock, AlertCircle, Loader2, Eye, EyeOff } from "lucide-react";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -30,12 +30,6 @@ export default function LoginPage() {
       setError(result.error || "Login failed");
     }
     setLoading(false);
-  };
-
-  const fillDemoCredentials = () => {
-    setEmail("admin@wallpapermart.com");
-    setPassword("admin123");
-    setError("");
   };
 
   return (
@@ -99,16 +93,6 @@ export default function LoginPage() {
               <Link href="/register" className="text-neon-blue hover:text-neon-blue/80 font-medium transition">Create one free</Link>
             </p>
 
-            <button type="button" onClick={fillDemoCredentials} className="mt-6 w-full p-4 rounded-xl bg-gradient-to-r from-neon-purple/10 to-neon-blue/10 border border-neon-purple/20 hover:border-neon-purple/40 transition-all">
-              <div className="flex items-center justify-center gap-2 mb-2">
-                <Sparkles size={14} className="text-neon-purple" />
-                <span className="text-xs font-medium text-neon-purple">Demo Admin Access</span>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                <span className="text-slate-300">admin@wallpapermart.com</span> / <span className="text-slate-300">admin123</span>
-              </p>
-              <p className="text-[10px] text-slate-500 mt-1">Click to auto-fill, then press Sign In</p>
-            </button>
           </div>
         </div>
       </div>

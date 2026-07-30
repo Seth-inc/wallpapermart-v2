@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { wallpapers } from "@/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 export async function GET(
   _req: NextRequest,
@@ -12,7 +12,7 @@ export async function GET(
     const results = await db
       .select()
       .from(wallpapers)
-      .where(eq(wallpapers.slug, slug))
+      .where(and(eq(wallpapers.slug, slug), eq(wallpapers.status, "approved")))
       .limit(1);
 
     if (results.length === 0) {

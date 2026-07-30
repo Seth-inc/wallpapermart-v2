@@ -7,21 +7,6 @@ export const dynamic = "force-dynamic";
 
 async function getData() {
   try {
-    const hasData = await db.select({ count: sql<number>`count(*)` }).from(wallpapers);
-    if (Number(hasData[0]?.count) === 0) {
-      // Auto-seed
-      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-      try {
-        await fetch(`${baseUrl}/api/seed`, { method: "POST" });
-      } catch {
-        // Seed inline if fetch fails
-      }
-    }
-  } catch {
-    // Tables may not exist yet
-  }
-
-  try {
     const trending = await db
       .select()
       .from(wallpapers)

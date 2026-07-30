@@ -46,6 +46,7 @@ export default function SettingsPage() {
   useEffect(() => {
     if (!authLoading && !user) { router.push("/login"); return; }
     if (user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setDisplayName(user.displayName || "");
       setBio(user.bio || "");
       setEmail(user.email || "");

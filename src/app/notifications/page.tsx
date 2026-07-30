@@ -38,6 +38,7 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     if (!authLoading && !user) { router.push("/login"); return; }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (user) setNotifications(MOCK_NOTIFICATIONS);
   }, [user, authLoading, router]);
 
@@ -48,7 +49,7 @@ export default function NotificationsPage() {
   const markAllRead = () => setNotifications((p) => p.map((n) => ({ ...n, read: true })));
   const markAsRead = (id: number) => setNotifications((p) => p.map((n) => (n.id === id ? { ...n, read: true } : n)));
   const deleteN = (id: number) => setNotifications((p) => p.filter((n) => n.id !== id));
-  const formatTime = (d: string) => { const diff = Date.now() - new Date(d).getTime(); const m = Math.floor(diff / 60000); if (m < 60) return `${m}m ago`; const h = Math.floor(m / 60); if (h < 24) return `${h}h ago`; return `${Math.floor(h / 24)}d ago`; };
+  const formatTime = (d: string) => { const now = new Date(); const diff = now.getTime() - new Date(d).getTime(); const m = Math.floor(diff / 60000); if (m < 60) return `${m}m ago`; const h = Math.floor(m / 60); if (h < 24) return `${h}h ago`; return `${Math.floor(h / 24)}d ago`; };
 
   return (
     <AppLayout showFooter={false}>

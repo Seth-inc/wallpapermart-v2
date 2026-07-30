@@ -48,7 +48,7 @@ export const wallpapers = pgTable("wallpapers", {
   thumbnailUrl: text("thumbnail_url"),
   originalWidth: integer("original_width").notNull(),
   originalHeight: integer("original_height").notNull(),
-  status: wallpaperStatusEnum("status").default("approved").notNull(),
+  status: wallpaperStatusEnum("status").default("pending").notNull(),
   source: wallpaperSourceEnum("source").default("stock").notNull(),
   creatorId: integer("creator_id").references(() => users.id),
   creatorName: varchar("creator_name", { length: 150 }),

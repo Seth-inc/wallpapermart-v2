@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import Navbar from "@/components/Navbar";
@@ -80,14 +79,6 @@ function formatNumber(n: number): string {
 }
 
 export default function HomeClient({ data }: HomeProps) {
-  useEffect(() => {
-    if (data.trending.length === 0) {
-      fetch("/api/seed", { method: "POST" }).then(() => {
-        window.location.reload();
-      });
-    }
-  }, [data.trending.length]);
-
   const heroWallpaper = data.featured[0] || data.trending[0];
 
   return (

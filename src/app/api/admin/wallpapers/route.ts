@@ -1,32 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { wallpapers, users } from "@/db/schema";
-import { eq, desc, sql } from "drizzle-orm";
-
-async function verifyAdmin(req: NextRequest): Promise<boolean> {
-  const token = req.cookies.get("auth_token")?.value;
-  if (!token) return false;
-  
-  try {
-    const decoded = JSON.parse(Buffer.from(token, "base64").toString("utf-8"));
-    const id = decoded?.id;
-    if (!id || typeof id !== "number") return false;
-    
-    const result = await db
-      .select({ isAdmin: users.isAdmin })
-      .from(users)
-      .where(eq(users.id, id))
-      .limit(1);
-    
-    return result[0]?.isAdmin === true;
-  } catch {
-    return false;
-  }
-}
+import { wallpapers } from "@/db/schema";
+import { desc, eq, sql } from "drizzle-orm";
+import { isAdminRequest } from "@/lib/admin";
 
 export async function GET(req: NextRequest) {
-  const isAdmin = await verifyAdmin(req);
-  if (!isAdmin) {
+  const adminId = await isAdminRequest(req);
+  if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 
@@ -58,8 +38,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const isAdmin = await verifyAdmin(req);
-  if (!isAdmin) {
+  const adminId = await isAdminRequest(req);
+  if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 
@@ -76,7 +56,7 @@ export async function PATCH(req: NextRequest) {
         sql`UPDATE wallpapers SET status = ${status}, updated_at = NOW() WHERE id = ${id}`
       );
     }
-    
+
     if (isFeatured !== undefined) {
       await db.execute(
         sql`UPDATE wallpapers SET is_featured = ${isFeatured}, updated_at = NOW() WHERE id = ${id}`
@@ -91,8 +71,8 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const isAdmin = await verifyAdmin(req);
-  if (!isAdmin) {
+  const adminId = await isAdminRequest(req);
+  if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 

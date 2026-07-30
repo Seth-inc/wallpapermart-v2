@@ -1,24 +1,39 @@
 import { drizzle } from "drizzle-orm/node-postgres";
+import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 
-const databaseUrl = process.env.DATABASE_URL;
-
-if (!databaseUrl) {
-  throw new Error("DATABASE_URL is required");
-}
-
 const globalForDb = globalThis as typeof globalThis & {
-  __arenaNextJsPostgresqlPool?: Pool;
+  __wallpapermartDbPool?: Pool;
 };
 
-export const pool =
-  globalForDb.__arenaNextJsPostgresqlPool ??
-  new Pool({
-    connectionString: databaseUrl,
-  });
-
-if (process.env.NODE_ENV !== "production") {
-  globalForDb.__arenaNextJsPostgresqlPool = pool;
+function getPool(): Pool {
+  if (!globalForDb.__wallpapermartDbPool) {
+    const databaseUrl = process.env.DATABASE_URL;
+    if (!databaseUrl) {
+      throw new Error("DATABASE_URL is required");
+    }
+    globalForDb.__wallpapermartDbPool = new Pool({
+      connectionString: databaseUrl,
+    });
+  }
+  return globalForDb.__wallpapermartDbPool;
 }
 
-export const db = drizzle(pool);
+let _db: NodePgDatabase | null = null;
+
+function getDb(): NodePgDatabase {
+  if (!_db) {
+    _db = drizzle(getPool()) as NodePgDatabase;
+  }
+  return _db;
+}
+
+/**
+ * Lazy proxy for `db` — existing code can keep using `import { db } from "@/db"`.
+ * Only throws DATABASE_URL error when a database method is first called, not at import time.
+ */
+export const db = new Proxy({} as NodePgDatabase, {
+  get(_, prop: string | symbol) {
+    return (getDb() as unknown as Record<string | symbol, unknown>)[prop];
+  },
+});

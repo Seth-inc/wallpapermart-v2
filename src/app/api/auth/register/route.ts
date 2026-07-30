@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq, or } from "drizzle-orm";
 import bcrypt from "bcryptjs";
+import { createSession } from "@/lib/session";
 
 export async function POST(req: NextRequest) {
   try {
@@ -11,6 +12,14 @@ export async function POST(req: NextRequest) {
 
     if (!email || !username || !password) {
       return NextResponse.json({ error: "All fields required" }, { status: 400 });
+    }
+
+    // Reject weak passwords — minimum 12 characters
+    if (password.length < 12) {
+      return NextResponse.json(
+        { error: "Password must be at least 12 characters long" },
+        { status: 422 },
+      );
     }
 
     const existing = await db
@@ -34,15 +43,17 @@ export async function POST(req: NextRequest) {
     }).returning();
 
     const user = result[0];
-    const token = Buffer.from(JSON.stringify({
+
+    // Create signed session
+    const sessionCookie = await createSession({
       id: user.id,
       email: user.email,
-      ts: Date.now()
-    })).toString("base64");
+      username: user.username,
+      isAdmin: user.isAdmin,
+    });
 
     const response = NextResponse.json({
       success: true,
-      token,
       user: {
         id: user.id,
         email: user.email,
@@ -56,13 +67,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    response.cookies.set("auth_token", token, {
-      httpOnly: false,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 7,
-      path: "/",
-    });
+    response.cookies.set(sessionCookie.name, sessionCookie.value, sessionCookie.options);
 
     return response;
   } catch (error) {

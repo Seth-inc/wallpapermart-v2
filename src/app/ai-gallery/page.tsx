@@ -83,7 +83,7 @@ export default function AIGalleryPage() {
         {loading ? (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="bg-dark-800 rounded-xl animate-pulse" style={{ height: `${200 + Math.random() * 150}px` }} />
+              <div key={i} className="bg-dark-800 rounded-xl animate-pulse" style={{ height: `${200 + ((i * 37) % 150)}px` }} />
             ))}
           </div>
         ) : wallpapers.length > 0 ? (

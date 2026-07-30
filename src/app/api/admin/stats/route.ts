@@ -2,31 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { wallpapers, users, searchLogs } from "@/db/schema";
 import { eq, sql, desc } from "drizzle-orm";
-
-async function verifyAdmin(req: NextRequest): Promise<boolean> {
-  const token = req.cookies.get("auth_token")?.value;
-  if (!token) return false;
-  
-  try {
-    const decoded = JSON.parse(Buffer.from(token, "base64").toString("utf-8"));
-    const id = decoded?.id;
-    if (!id || typeof id !== "number") return false;
-    
-    const result = await db
-      .select({ isAdmin: users.isAdmin })
-      .from(users)
-      .where(eq(users.id, id))
-      .limit(1);
-    
-    return result[0]?.isAdmin === true;
-  } catch {
-    return false;
-  }
-}
+import { isAdminRequest } from "@/lib/admin";
 
 export async function GET(req: NextRequest) {
-  const isAdmin = await verifyAdmin(req);
-  if (!isAdmin) {
+  const adminId = await isAdminRequest(req);
+  if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
 

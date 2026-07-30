@@ -27,14 +27,18 @@ export default function TrendingPage() {
   const [period, setPeriod] = useState<"day" | "week" | "month">("week");
 
   useEffect(() => {
-    setLoading(true);
-    fetch(`/api/wallpapers?sort=trending&limit=30`)
-      .then((r) => r.json())
-      .then((data) => {
+    const fetchWallpapers = async () => {
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/wallpapers?sort=trending&limit=30`);
+        const data = await res.json();
         setWallpapers(data.wallpapers || []);
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
+      } catch {
+        // ignore
+      }
+      setLoading(false);
+    };
+    fetchWallpapers();
   }, [period]);
 
   return (

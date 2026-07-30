@@ -1,38 +1,14 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { getSession } from "@/lib/session";
 
-function extractToken(req: NextRequest): string | null {
-  // Try cookie first
-  const cookieToken = req.cookies.get("auth_token")?.value;
-  if (cookieToken) return cookieToken;
-
-  // Try Authorization header
-  const authHeader = req.headers.get("authorization");
-  if (authHeader?.startsWith("Bearer ")) {
-    return authHeader.slice(7);
-  }
-
-  return null;
-}
-
-export async function GET(req: NextRequest) {
+export async function GET() {
   try {
-    const token = extractToken(req);
-    if (!token) {
-      return NextResponse.json({ user: null });
-    }
+    const session = await getSession();
 
-    let decoded;
-    try {
-      decoded = JSON.parse(Buffer.from(token, "base64").toString("utf-8"));
-    } catch {
-      return NextResponse.json({ user: null });
-    }
-
-    const id = decoded?.id;
-    if (!id || typeof id !== "number") {
+    if (!session) {
       return NextResponse.json({ user: null });
     }
 
@@ -50,7 +26,7 @@ export async function GET(req: NextRequest) {
         createdAt: users.createdAt,
       })
       .from(users)
-      .where(eq(users.id, id))
+      .where(eq(users.id, session.id))
       .limit(1);
 
     return NextResponse.json({ user: result[0] || null });

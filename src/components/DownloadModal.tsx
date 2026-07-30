@@ -26,6 +26,7 @@ export default function DownloadModal({
   // Reset state when modal opens
   useEffect(() => {
     if (isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCountdown(5);
       setPhase("waiting");
     }
@@ -34,11 +35,8 @@ export default function DownloadModal({
   // Countdown timer
   useEffect(() => {
     if (!isOpen || phase !== "waiting") return;
-
-    if (countdown <= 0) {
-      setPhase("ready");
-      return;
-    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (countdown <= 0) { setPhase("ready"); return; }
 
     const timer = setTimeout(() => {
       setCountdown((c) => c - 1);
