@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { wallpapers, moderationLogs } from "@/db/schema";
-import { eq, and, sql, desc, inArray, ilike } from "drizzle-orm";
+import { eq, and, sql, desc, inArray, ilike, getTableColumns } from "drizzle-orm";
 
 export interface ModerationFilters {
   page?: number;
@@ -77,24 +77,23 @@ export class ModerationService {
 
     const where = conditions.length > 0 ? and(...conditions) : undefined;
 
+    // Single round trip: `count(*) OVER()` carries the total on every row, so
+    // the separate COUNT query is unnecessary.
     const items = await db
-      .select()
+      .select({ ...getTableColumns(wallpapers), total: sql<number>`count(*) OVER()::int` })
       .from(wallpapers)
       .where(where)
       .orderBy(desc(wallpapers.createdAt))
       .limit(limit)
       .offset(offset);
 
-    const [countResult] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(wallpapers)
-      .where(where);
+    const total = items[0]?.total ?? 0;
 
     return {
-      items,
-      total: countResult?.count ?? 0,
+      items: items.map(({ total: _total, ...rest }) => rest),
+      total,
       page,
-      totalPages: Math.ceil((countResult?.count ?? 0) / limit),
+      totalPages: Math.ceil(total / limit),
     };
   }
 

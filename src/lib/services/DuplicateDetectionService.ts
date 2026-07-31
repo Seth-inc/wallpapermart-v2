@@ -2,7 +2,7 @@ import sharp from "sharp";
 import crypto from "node:crypto";
 import { db } from "@/db";
 import { wallpapers } from "@/db/schema";
-import { eq, sql, ne, isNotNull } from "drizzle-orm";
+import { eq, desc, isNotNull } from "drizzle-orm";
 
 export interface DuplicateResult {
   isDuplicate: boolean;
@@ -19,12 +19,19 @@ export class UploadError extends Error {
 }
 
 /**
+ * Maximum rows scanned in the perceptual pass. The recent window (newest
+ * uploads first) catches re-uploads of current content without an O(all)
+ * scan of the table on every upload.
+ */
+const PERCEPTUAL_SCAN_LIMIT = 500;
+
+/**
  * DuplicateDetectionService — prevents duplicate wallpapers
  * using exact SHA-256 matching and perceptual difference hashing (dHash).
  *
  * The pipeline:
  *   1. Compute exact SHA-256 hash → reject immediately if collision found
- *   2. Compute 64-bit dHash → check Hamming distance against existing hashes
+ *   2. Compute 64-bit dHash → check Hamming distance against recent hashes
  *   3. High-confidence match (≥0.90) → reject
  *   4. Medium-confidence match (0.75–0.90) → flag as possible duplicate
  */
@@ -100,19 +107,23 @@ export class DuplicateDetectionService {
   }
 
   /**
-   * Check a buffer against all existing wallpapers in the database.
+   * Check precomputed hashes against existing wallpapers.
    *
-   * @param buffer  Raw image bytes
+   * The exact-hash branch uses the `wallpapers_exact_hash_idx` index (cheap,
+   * decisive); the perceptual branch is bounded to the most recent
+   * `PERCEPTUAL_SCAN_LIMIT` uploads to keep uploads O(1) rather than O(n).
+   *
+   * @param exactHash  SHA-256 hex of the buffer
+   * @param perceptualHash  dHash hex of the buffer
    * @param threshold  Minimum confidence to consider a match (default 0.85)
    * @returns  DuplicateResult or null if no match found
    */
   async findDuplicate(
-    buffer: Buffer,
+    exactHash: string,
+    perceptualHash: string,
     threshold = 0.85,
   ): Promise<DuplicateResult | null> {
-    // Step 1: Exact hash check (fast, decisive)
-    const exactHash = this.computeExactHash(buffer);
-
+    // Step 1: Exact hash check (indexed, fast, decisive)
     const exactMatch = await db
       .select({ id: wallpapers.id, slug: wallpapers.slug })
       .from(wallpapers)
@@ -128,20 +139,18 @@ export class DuplicateDetectionService {
       };
     }
 
-    // Step 2: Perceptual hash (similarity check)
-    const perceptualHash = await this.computePerceptualHash(buffer);
-    const dHash = perceptualHash;
-
-    // Get all wallpapers that have a perceptual hash
-    const existing = await db
+    // Step 2: Perceptual hash (similarity check against recent uploads)
+    const recent = await db
       .select({ id: wallpapers.id, slug: wallpapers.slug, perceptualHash: wallpapers.perceptualHash })
       .from(wallpapers)
-      .where(isNotNull(wallpapers.perceptualHash));
+      .where(isNotNull(wallpapers.perceptualHash))
+      .orderBy(desc(wallpapers.createdAt))
+      .limit(PERCEPTUAL_SCAN_LIMIT);
 
-    for (const wp of existing) {
+    for (const wp of recent) {
       if (!wp.perceptualHash) continue;
 
-      const distance = this.hammingDistance(dHash, wp.perceptualHash);
+      const distance = this.hammingDistance(perceptualHash, wp.perceptualHash);
       const confidence = this.distanceToConfidence(distance);
 
       if (confidence >= threshold) {
@@ -158,7 +167,7 @@ export class DuplicateDetectionService {
   }
 
   /**
-   * Full pipeline: compute both hashes and check for duplicates.
+   * Full pipeline: compute both hashes once, then check for duplicates.
    *
    * @returns  Object with hashes and any duplicate info found.
    */
@@ -169,7 +178,7 @@ export class DuplicateDetectionService {
   }> {
     const exactHash = this.computeExactHash(buffer);
     const perceptualHash = await this.computePerceptualHash(buffer);
-    const duplicate = await this.findDuplicate(buffer, threshold);
+    const duplicate = await this.findDuplicate(exactHash, perceptualHash, threshold);
 
     return { exactHash, perceptualHash, duplicate };
   }

@@ -1,9 +1,10 @@
 import { db } from "@/db";
-import { wallpapers, jobQueue } from "@/db/schema";
-import { eq, and, sql, gte, like, count } from "drizzle-orm";
+import { wallpapers, jobQueue, analyticsEvents, searchLogs } from "@/db/schema";
+import { eq, and, sql, gte, like, lt } from "drizzle-orm";
 import { generationService } from "@/lib/services/GenerationService";
 import { jobQueueService } from "@/lib/services/JobQueueService";
 import { DEFAULT_CATEGORIES } from "@/lib/seed-data";
+import { logger } from "@/lib/monitoring/logger";
 import type { AIModelName } from "@/lib/ai/types";
 
 export interface ScheduleConfig {
@@ -29,6 +30,10 @@ export interface TodayStats {
 
 const DEFAULT_DAILY_LIMIT = 50;
 const DEFAULT_CATEGORIES_ACTIVE = ["Abstract", "Nature", "Cities", "Space", "Dark", "Anime", "Gaming"];
+
+// Retention windows for the daily cleanup job (days of history to keep).
+const ANALYTICS_RETENTION_DAYS = 180;
+const SEARCH_LOG_RETENTION_DAYS = 90;
 
 /**
  * SchedulerService — manages daily AI wallpaper generation.
@@ -157,12 +162,44 @@ export class SchedulerService {
   }
 
   /**
+   * Register the daily retention-cleanup handler.
+   *
+   * Deletes analytics events and search logs past their retention windows.
+   * Runs as a normal queue job so failures are retried by JobQueueService.
+   */
+  private registerCleanupHandler(): void {
+    jobQueueService.registerHandler("cleanup", async () => {
+      const now = Date.now();
+      const dayMs = 24 * 60 * 60 * 1000;
+
+      const [analyticsResult, searchResult] = await Promise.all([
+        db
+          .delete(analyticsEvents)
+          .where(lt(analyticsEvents.createdAt, new Date(now - ANALYTICS_RETENTION_DAYS * dayMs))),
+        db
+          .delete(searchLogs)
+          .where(lt(searchLogs.createdAt, new Date(now - SEARCH_LOG_RETENTION_DAYS * dayMs))),
+      ]);
+
+      logger.info("retention_cleanup_complete", {
+        analyticsEventsDeleted: analyticsResult.rowCount ?? 0,
+        searchLogsDeleted: searchResult.rowCount ?? 0,
+      });
+    });
+  }
+
+  /**
    * Register job handlers and enqueue the daily generation cycle.
    *
-   * This registers the "ai_generation" handler with JobQueueService
-   * and enqueues generation jobs for each active category.
+   * This registers the "ai_generation" and "cleanup" handlers with
+   * JobQueueService, enqueues a retention-cleanup job, and enqueues
+   * generation jobs for each active category.
    */
   async runDailyCycle(): Promise<DailyCycleResult> {
+    // Register + enqueue the retention cleanup (independent of the AI budget).
+    this.registerCleanupHandler();
+    await jobQueueService.enqueue("cleanup", {});
+
     // Register the AI generation handler
     jobQueueService.registerHandler("ai_generation", async (job) => {
       const payload = job.payload as {
@@ -190,28 +227,29 @@ export class SchedulerService {
     const dailyLimit = this.getDailyLimit();
     const slotsAvailable = Math.max(0, dailyLimit - todayCount);
 
-    if (slotsAvailable <= 0) {
-      return { scheduled: 0, completed: 0, failed: 0 };
-    }
-
-    const categories = this.getActiveCategories();
-    const model = this.getPreferredModel();
     let scheduled = 0;
 
-    // Distribute available slots across categories
-    const perCategory = Math.max(1, Math.floor(slotsAvailable / categories.length));
+    // When the daily AI budget is exhausted, skip enqueueing generation jobs
+    // but still run processAll() so the cleanup job is handled.
+    if (slotsAvailable > 0) {
+      const categories = this.getActiveCategories();
+      const model = this.getPreferredModel();
 
-    for (const category of categories) {
-      for (let i = 0; i < perCategory && scheduled < slotsAvailable; i++) {
-        await jobQueueService.enqueue("ai_generation", {
-          category,
-          model,
-        });
-        scheduled++;
+      // Distribute available slots across categories
+      const perCategory = Math.max(1, Math.floor(slotsAvailable / categories.length));
+
+      for (const category of categories) {
+        for (let i = 0; i < perCategory && scheduled < slotsAvailable; i++) {
+          await jobQueueService.enqueue("ai_generation", {
+            category,
+            model,
+          });
+          scheduled++;
+        }
       }
     }
 
-    // Process the queued jobs
+    // Process the queued jobs (cleanup first, then any generation jobs).
     const result = await jobQueueService.processAll();
 
     return {

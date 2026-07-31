@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { wallpapers, searchLogs } from "@/db/schema";
-import { desc, eq, ilike, or, sql, asc, and } from "drizzle-orm";
+import { desc, eq, ilike, or, sql, asc, and, getTableColumns } from "drizzle-orm";
 import { analyticsService } from "@/lib/services/AnalyticsService";
 
 type WallpaperStatus = "pending" | "approved" | "rejected" | "archived" | "deleted";
@@ -112,24 +112,23 @@ export class WallpaperService {
         orderBy = desc(wallpapers.createdAt);
     }
 
+    // Single round trip: `count(*) OVER()` carries the total on every row, so
+    // the separate COUNT query is unnecessary.
     const results = await db
-      .select()
+      .select({ ...getTableColumns(wallpapers), total: sql<number>`count(*) OVER()::int` })
       .from(wallpapers)
       .where(where)
       .orderBy(orderBy)
       .limit(limit)
       .offset(offset);
 
-    const [countResult] = await db
-      .select({ count: sql<number>`count(*)` })
-      .from(wallpapers)
-      .where(where);
+    const total = results[0]?.total ?? 0;
 
     return {
-      wallpapers: results,
-      total: Number(countResult?.count ?? 0),
+      wallpapers: results.map(({ total: _total, ...rest }) => rest),
+      total,
       page,
-      totalPages: Math.ceil(Number(countResult?.count ?? 0) / limit),
+      totalPages: Math.ceil(total / limit),
     };
   }
 
@@ -156,12 +155,15 @@ export class WallpaperService {
     // Track analytics event
     analyticsService.recordEvent("view", { wallpaperId: wallpaper.id }).catch(() => {});
 
-    // Get related wallpapers (same category)
-    const related = await db
-      .select()
-      .from(wallpapers)
-      .where(eq(wallpapers.category, wallpaper.category!))
-      .limit(8);
+    // Get related wallpapers (same category). Guard: Drizzle rejects
+    // `eq(col, null)`, so skip the query when the wallpaper has no category.
+    const related = wallpaper.category
+      ? await db
+          .select()
+          .from(wallpapers)
+          .where(eq(wallpapers.category, wallpaper.category))
+          .limit(8)
+      : [];
 
     return {
       wallpaper: { ...wallpaper, views: wallpaper.views + 1 },
