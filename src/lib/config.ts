@@ -10,6 +10,8 @@
  *   imported freely (and so the lazy DB proxy keeps working).
  */
 
+import { AI_PROVIDER_NAMES } from "@/lib/ai/config";
+
 export type StorageKind = "local" | "r2" | "s3";
 
 export interface AppConfig {
@@ -45,13 +47,8 @@ export interface AppConfig {
   poolMax: number;
 }
 
-const KNOWN_AI_PROVIDERS = new Set([
-  "Stability AI",
-  "Replicate",
-  "fal.ai",
-  "Hugging Face",
-  "Together AI",
-]);
+/** Provider display names validated against AI_PROVIDER_PRIORITY. */
+const KNOWN_AI_PROVIDERS = new Set<string>(AI_PROVIDER_NAMES);
 
 const REQUIRED_R2_VARS = [
   "R2_ACCOUNT_ID",

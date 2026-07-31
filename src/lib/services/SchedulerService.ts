@@ -180,21 +180,9 @@ export class SchedulerService {
       });
 
       if (!result.success) {
-        // Provider failover: try the next available model
-        const fallbackModel = payload.model === "stable-diffusion-xl"
-          ? "flux-pro" as AIModelName
-          : "stable-diffusion-xl" as AIModelName;
-
-        const fallbackResult = await generationService.generate({
-          model: fallbackModel,
-          category: payload.category,
-          style: payload.style,
-          count: 1,
-        });
-
-        if (!fallbackResult.success) {
-          throw new Error(`Generation failed for ${payload.category}: ${result.error}`);
-        }
+        // Cross-provider failover happens inside AIProviderManager; this
+        // handler only reports the final outcome so JobQueueService can retry.
+        throw new Error(`Generation failed for ${payload.category}: ${result.error}`);
       }
     });
 

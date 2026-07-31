@@ -1,4 +1,4 @@
-import { getProvider, getAvailableModels } from "@/lib/ai/providers";
+import { aiProviderManager } from "@/lib/ai/providers";
 import { buildPrompt, extractTrendingTopics, suggestResolution } from "@/lib/ai/prompts";
 import { validateImage } from "@/lib/validation";
 import { uploadService, type UploadParams } from "./UploadService";
@@ -28,10 +28,7 @@ export class GenerationService {
    */
   async generate(config: GenerationConfig): Promise<GenerateResult> {
     try {
-      // 1. Resolve provider
-      const provider = getProvider(config.model);
-
-      // 2. Build prompt from category + trending topics
+      // 1. Build prompt from category + trending topics
       const recentLogs = await db
         .select({ query: searchLogs.query })
         .from(searchLogs)
@@ -42,26 +39,27 @@ export class GenerationService {
       const prompt = buildPrompt(config.category, config.style);
       const resolution = suggestResolution(config.category);
 
-      // 3. Call the AI provider
-      const result = await provider.generate({
+      // 2. Call the AI provider (AIProviderManager handles provider selection,
+      //    retries, and cross-provider failover).
+      const result = await aiProviderManager.generate({
         prompt,
         model: config.model,
         width: resolution.width,
         height: resolution.height,
       });
 
-      // 4. Validate the generated image
+      // 3. Validate the generated image
       const validation = await validateImage(result.imageBuffer, result.mimeType);
       if (!validation.valid) {
         throw new Error(`Generated image failed validation: ${validation.error}`);
       }
 
-      // 5. Basic quality check — reject extremely small images
+      // 4. Basic quality check — reject extremely small images
       if (validation.width < 400 || validation.height < 400) {
         throw new Error(`Generated image too small (${validation.width}×${validation.height})`);
       }
 
-      // 6. Persist via UploadService (unified pipeline)
+      // 5. Persist via UploadService (unified pipeline)
       const title = this._generateTitle(prompt, config.category);
       const uploaded = await uploadService.handleUpload({
         file: result.imageBuffer,
@@ -129,5 +127,5 @@ export const generationService = new GenerationService();
  * Return the available models with their status.
  */
 export function getModelStatuses() {
-  return getAvailableModels();
+  return aiProviderManager.getAvailableModels();
 }

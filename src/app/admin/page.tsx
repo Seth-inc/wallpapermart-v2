@@ -68,6 +68,39 @@ interface UserData {
   isAdmin: boolean;
 }
 
+interface ProviderHealth {
+  name: string;
+  configured: boolean;
+  models: string[];
+  healthy: boolean;
+  detail?: string;
+  checkedAt: string;
+}
+
+interface AvailableModel {
+  model: string;
+  provider: string;
+  available: boolean;
+}
+
+interface AiUsage {
+  days: number;
+  total: number;
+  byStatus: Record<string, number>;
+  byProvider: { provider: string; success: number; error: number; fallback: number }[];
+  byModel: { model: string; count: number }[];
+  recent: Array<{
+    id: number;
+    provider: string;
+    model: string;
+    status: string;
+    category: string | null;
+    durationMs: number | null;
+    error: string | null;
+    createdAt: string;
+  }>;
+}
+
 function formatNumber(n: number): string {
   if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
   if (n >= 1000) return (n / 1000).toFixed(1) + "K";
@@ -97,6 +130,8 @@ export default function AdminPage() {
   }>({ open: false, ids: [], action: "reject" });
   const [rejectReason, setRejectReason] = useState("");
   const [bulkActionLoading, setBulkActionLoading] = useState(false);
+  const [aiModels, setAiModels] = useState<{ providers: ProviderHealth[]; models: AvailableModel[] } | null>(null);
+  const [aiUsage, setAiUsage] = useState<AiUsage | null>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -133,6 +168,20 @@ export default function AdminPage() {
       .catch(() => {});
   }, [user, activeTab, statusFilter, searchQuery, sourceFilter]);
 
+  // AI engine status + usage come from the server — provider API keys are
+  // never exposed to the client.
+  useEffect(() => {
+    if (!user?.isAdmin) return;
+    fetch("/api/admin/models")
+      .then((r) => r.json())
+      .then((data) => setAiModels(data))
+      .catch(() => {});
+    fetch("/api/admin/ai/usage?days=7")
+      .then((r) => r.json())
+      .then((data) => setAiUsage(data))
+      .catch(() => {});
+  }, [user]);
+
   const handleAction = async (id: number, action: string, value?: boolean) => {
     setActionLoading(id);
     try {
@@ -164,9 +213,16 @@ export default function AdminPage() {
     setActionLoading(null);
   };
 
-  const modelsReady =
-    typeof process !== "undefined" &&
-    (!!process.env.NEXT_PUBLIC_STABILITY_KEY || !!process.env.STABILITY_API_KEY);
+  const modelsReady = (aiModels?.providers ?? []).some((p) => p.healthy);
+
+  // If the stored selection is not currently available (e.g. a provider key
+  // was removed), fall back to the first available model. Derived during
+  // render so no setState-in-effect is needed.
+  const effectiveGenModel = aiModels
+    ? aiModels.models.some((m) => m.available && m.model === genModel)
+      ? genModel
+      : (aiModels.models.find((m) => m.available)?.model ?? genModel)
+    : genModel;
 
   const handleGenerate = async () => {
     setGenerating(true);
@@ -178,7 +234,7 @@ export default function AdminPage() {
         body: JSON.stringify({
           count: genCount,
           category: genCategory,
-          model: genModel,
+          model: effectiveGenModel,
         }),
       });
       const data = await res.json();
@@ -685,13 +741,25 @@ export default function AdminPage() {
                     ))}
                   </select>
                   <select
-                    value={genModel}
+                    value={effectiveGenModel}
                     onChange={(e) => setGenModel(e.target.value)}
                     className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-300 focus:outline-none"
                   >
-                    <option value="stable-diffusion-xl" className="bg-dark-900">Stable Diffusion XL</option>
-                    <option value="stable-diffusion-3" className="bg-dark-900">Stable Diffusion 3</option>
-                    <option value="flux-pro" className="bg-dark-900">FLUX Pro</option>
+                    {aiModels ? (
+                      (aiModels.models ?? [])
+                        .filter((m) => m.available)
+                        .map((m) => (
+                          <option key={`${m.provider}-${m.model}`} value={m.model} className="bg-dark-900">
+                            {m.model} ({m.provider})
+                          </option>
+                        ))
+                    ) : (
+                      <>
+                        <option value="stable-diffusion-xl" className="bg-dark-900">Stable Diffusion XL</option>
+                        <option value="stable-diffusion-3" className="bg-dark-900">Stable Diffusion 3</option>
+                        <option value="flux-pro" className="bg-dark-900">FLUX Pro</option>
+                      </>
+                    )}
                   </select>
                   <select
                     value={genCount}
@@ -762,34 +830,96 @@ export default function AdminPage() {
                 </div>
               </div>
 
+              {/* Provider Status */}
+              <div className="glass rounded-xl p-6">
+                <h3 className="text-base font-semibold text-white mb-4">AI Providers</h3>
+                <div className="space-y-2">
+                  {(aiModels?.providers ?? []).map((p) => (
+                    <div key={p.name} className="flex items-center justify-between px-4 py-3 rounded-lg bg-white/3">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-2 h-2 rounded-full ${p.healthy ? "bg-green-400" : "bg-slate-500"}`} />
+                        <span className="text-sm text-slate-300">{p.name}</span>
+                        {p.configured && <span className="text-[10px] text-slate-500">configured</span>}
+                      </div>
+                      <span className={`text-xs ${p.healthy ? "text-green-400" : "text-slate-500"}`}>
+                        {p.healthy ? `${p.models.length} model(s) ready` : p.detail || "Not configured"}
+                      </span>
+                    </div>
+                  ))}
+                  {(aiModels?.providers ?? []).length === 0 && (
+                    <p className="text-sm text-slate-500">Loading providers…</p>
+                  )}
+                </div>
+              </div>
+
               {/* Model Status */}
               <div className="glass rounded-xl p-6">
                 <h3 className="text-base font-semibold text-white mb-4">AI Models</h3>
                 <div className="space-y-2">
-                  {[
-                    { name: "Stable Diffusion XL", key: "stable-diffusion-xl", active: true },
-                    { name: "Stable Diffusion 3", key: "stable-diffusion-3", active: true },
-                    { name: "FLUX Pro", key: "flux-pro", active: true },
-                    { name: "OpenAI DALL-E 3", key: "dall-e-3", active: false },
-                  ].map((model) => {
-                    const hasKey = model.key === "stable-diffusion-xl" || model.key === "stable-diffusion-3"
-                      ? !!process.env.NEXT_PUBLIC_STABILITY_KEY || true
-                      : model.key === "flux-pro"
-                        ? !!process.env.NEXT_PUBLIC_REPLICATE_KEY || true
-                        : false;
-                    return (
-                      <div key={model.name} className="flex items-center justify-between px-4 py-3 rounded-lg bg-white/3">
-                        <div className="flex items-center gap-3">
-                          <div className={`w-2 h-2 rounded-full ${hasKey ? "bg-green-400" : "bg-slate-500"}`} />
-                          <span className="text-sm text-slate-300">{model.name}</span>
-                        </div>
-                        <span className={`text-xs ${hasKey ? "text-green-400" : "text-slate-500"}`}>
-                          {hasKey ? "Available" : "API Key Required"}
-                        </span>
+                  {(aiModels?.models ?? []).map((m) => (
+                    <div key={`${m.provider}-${m.model}`} className="flex items-center justify-between px-4 py-3 rounded-lg bg-white/3">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-2 h-2 rounded-full ${m.available ? "bg-green-400" : "bg-slate-500"}`} />
+                        <span className="text-sm text-slate-300">{m.model}</span>
                       </div>
-                    );
-                  })}
+                      <span className={`text-xs ${m.available ? "text-green-400" : "text-slate-500"}`}>
+                        {m.available ? m.provider : "API Key Required"}
+                      </span>
+                    </div>
+                  ))}
+                  {(aiModels?.models ?? []).length === 0 && (
+                    <p className="text-sm text-slate-500">Loading models…</p>
+                  )}
                 </div>
+              </div>
+
+              {/* AI Usage */}
+              <div className="glass rounded-xl p-6">
+                <h3 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
+                  <BarChart3 size={16} />
+                  AI Usage (7 days)
+                </h3>
+                {aiUsage ? (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="px-4 py-3 rounded-lg bg-white/3">
+                        <p className="text-xl font-bold text-white">{aiUsage.total}</p>
+                        <p className="text-xs text-slate-500">Total</p>
+                      </div>
+                      <div className="px-4 py-3 rounded-lg bg-green-500/10">
+                        <p className="text-xl font-bold text-green-400">{aiUsage.byStatus.success ?? 0}</p>
+                        <p className="text-xs text-slate-500">Succeeded</p>
+                      </div>
+                      <div className="px-4 py-3 rounded-lg bg-yellow-500/10">
+                        <p className="text-xl font-bold text-yellow-400">{aiUsage.byStatus.fallback ?? 0}</p>
+                        <p className="text-xs text-slate-500">Fallback</p>
+                      </div>
+                      <div className="px-4 py-3 rounded-lg bg-red-500/10">
+                        <p className="text-xl font-bold text-red-400">{aiUsage.byStatus.error ?? 0}</p>
+                        <p className="text-xs text-slate-500">Errors</p>
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      {aiUsage.recent.map((log) => (
+                        <div key={log.id} className="flex items-center justify-between px-3 py-2 rounded-lg text-xs bg-white/3">
+                          <span className="text-slate-300 truncate mr-3">{log.provider} · {log.model}</span>
+                          <span className={`shrink-0 ${
+                            log.status === "success" ? "text-green-400"
+                              : log.status === "fallback" ? "text-yellow-400"
+                                : "text-red-400"
+                          }`}>
+                            {log.status}
+                          </span>
+                        </div>
+                      ))}
+                      {aiUsage.recent.length === 0 && (
+                        <p className="text-sm text-slate-500">No generation activity yet</p>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-500">Loading usage…</p>
+                )}
               </div>
 
               {/* Stats Summary */}

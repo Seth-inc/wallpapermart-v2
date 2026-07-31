@@ -9,7 +9,7 @@ import { db } from "@/db";
 import { sql } from "drizzle-orm";
 import { getConfig, validateConfig } from "@/lib/config";
 import { storage } from "@/lib/storage";
-import { getAvailableModels } from "@/lib/ai/providers";
+import { aiProviderManager } from "@/lib/ai/providers";
 
 export interface HealthCheckResult {
   status: "ok" | "degraded" | "error";
@@ -68,13 +68,20 @@ async function checkStorage(timeoutMs: number): Promise<HealthCheckResult> {
   }
 }
 
-async function checkAiProviders(): Promise<HealthCheckResult> {
-  const models = getAvailableModels();
-  const available = models.filter((m) => m.available);
-  if (available.length === 0) {
+async function checkAiProviders(deep: boolean): Promise<HealthCheckResult> {
+  const health = await aiProviderManager.getHealth(deep);
+  const configured = health.filter((h) => h.configured);
+  if (configured.length === 0) {
     return { status: "degraded", detail: "no AI providers configured" };
   }
-  return { status: "ok", detail: `${available.length} provider model(s) configured` };
+  const unhealthy = configured.filter((h) => !h.healthy);
+  if (unhealthy.length > 0) {
+    return {
+      status: "degraded",
+      detail: unhealthy.map((h) => `${h.name}: ${h.detail ?? "unhealthy"}`).join("; "),
+    };
+  }
+  return { status: "ok", detail: `${configured.length} provider(s) configured` };
 }
 
 function checkConfig(): HealthCheckResult {
@@ -95,17 +102,17 @@ function worstOf(results: HealthCheckResult[]): "ok" | "degraded" | "error" {
 }
 
 /**
- * Run all health checks. `deep` is reserved for Module D live provider
- * probes (once providers expose `healthCheck()`); today it is accepted and
- * ignored — the AI check is configuration-based.
+ * Run all health checks. The AI provider check is configuration-based by
+ * default; `deep: true` additionally runs each provider's `healthCheck()`
+ * (free probes only — never a paid generation call).
  */
-export async function runHealthChecks(_options?: { deep?: boolean }): Promise<HealthReport> {
+export async function runHealthChecks(options?: { deep?: boolean }): Promise<HealthReport> {
   const timeoutMs = getConfig().healthCheckTimeoutMs;
 
   const checks = {
     db: await checkDb(timeoutMs),
     storage: await checkStorage(timeoutMs),
-    aiProviders: await checkAiProviders(),
+    aiProviders: await checkAiProviders(!!options?.deep),
     config: checkConfig(),
   };
 

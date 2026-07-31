@@ -5,8 +5,8 @@ export const dynamic = "force-dynamic";
 /**
  * Liveness + readiness endpoint.
  * 200 when the app is serving (ok or degraded); 503 when a hard dependency
- * (db, storage, config) is failing. `?deep=1` is accepted now and activates
- * live AI-provider probes once Module D wires provider `healthCheck()`.
+ * (db, storage, config) is failing. `?deep=1` activates live AI-provider
+ * probes (free checks only — never a paid generation call).
  */
 export async function GET(request: Request) {
   const requestId = request.headers.get("x-request-id") ?? undefined;
