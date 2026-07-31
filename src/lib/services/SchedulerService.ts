@@ -91,44 +91,47 @@ export class SchedulerService {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const total = await this.getTodayCount();
-
-    // Count by category
-    const byCategoryRows = await db
-      .select({
-        category: wallpapers.category,
-        count: sql<number>`count(*)::int`,
-      })
-      .from(wallpapers)
-      .where(
-        and(
-          eq(wallpapers.isAiGenerated, true),
-          gte(wallpapers.createdAt, today),
+    // Two parallel queries instead of three: total is derived from the
+    // grouped rows (every AI wallpaper falls into exactly one category
+    // group, including a NULL category group), and the failed-count runs
+    // concurrently instead of sequentially after the count.
+    const [byCategoryRows, failedResult] = await Promise.all([
+      db
+        .select({
+          category: wallpapers.category,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(wallpapers)
+        .where(
+          and(
+            eq(wallpapers.isAiGenerated, true),
+            gte(wallpapers.createdAt, today),
+          ),
+        )
+        .groupBy(wallpapers.category),
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(jobQueue)
+        .where(
+          and(
+            eq(jobQueue.jobType, "ai_generation"),
+            eq(jobQueue.status, "failed"),
+            gte(jobQueue.createdAt, today),
+          ),
         ),
-      )
-      .groupBy(wallpapers.category);
+    ]);
 
     const byCategory: Record<string, number> = {};
+    let total = 0;
     for (const row of byCategoryRows) {
+      total += row.count;
       if (row.category) byCategory[row.category] = row.count;
     }
-
-    // Count failed generation jobs today
-    const [failedResult] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(jobQueue)
-      .where(
-        and(
-          eq(jobQueue.jobType, "ai_generation"),
-          eq(jobQueue.status, "failed"),
-          gte(jobQueue.createdAt, today),
-        ),
-      );
 
     return {
       total,
       succeeded: total,
-      failed: failedResult?.count ?? 0,
+      failed: failedResult[0]?.count ?? 0,
       byCategory,
     };
   }

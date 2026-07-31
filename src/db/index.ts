@@ -12,8 +12,10 @@ function getPool(): Pool {
     if (!databaseUrl) {
       throw new Error("DATABASE_URL is required");
     }
+    const poolMax = Number.parseInt(process.env.DATABASE_POOL_MAX ?? "10", 10);
     globalForDb.__wallpapermartDbPool = new Pool({
       connectionString: databaseUrl,
+      ...(Number.isFinite(poolMax) && poolMax > 0 ? { max: poolMax } : {}),
     });
   }
   return globalForDb.__wallpapermartDbPool;
