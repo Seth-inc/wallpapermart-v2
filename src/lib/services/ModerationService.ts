@@ -261,17 +261,28 @@ export class ModerationService {
    */
   async updateMetadata(
     wallpaperId: number,
-    input: {
-      title?: string;
-      description?: string | null;
-      category?: string | null;
-      tags?: string[];
-      colors?: string[];
-      aiPrompt?: string | null;
-      aiModel?: string | null;
-      isFeatured?: boolean;
-    },
+    input: MetadataInput,
   ): Promise<boolean> {
+    const updates = this._buildMetadataUpdates(input);
+    if (Object.keys(updates).length <= 1) return false; // nothing but updatedAt
+
+    const [row] = await db
+      .update(wallpapers)
+      .set(updates)
+      .where(eq(wallpapers.id, wallpaperId))
+      .returning({ id: wallpapers.id });
+
+    return row !== undefined;
+  }
+
+  /**
+   * Validate metadata input and produce the column-update object. Shared by
+   * the single-wallpaper and bulk editors so both enforce identical rules.
+   * Only provided fields are included; nothing is changed for absent fields.
+   *
+   * @throws Error with a human-readable message for over-length / invalid input.
+   */
+  private _buildMetadataUpdates(input: MetadataInput): Partial<Record<string, unknown>> {
     const updates: Partial<Record<string, unknown>> = { updatedAt: new Date() };
 
     if (input.title !== undefined) {
@@ -304,16 +315,39 @@ export class ModerationService {
     }
     if (input.isFeatured !== undefined) updates.isFeatured = input.isFeatured;
 
-    if (Object.keys(updates).length <= 1) return false; // nothing but updatedAt
+    return updates;
+  }
 
-    const [row] = await db
+  /**
+   * Bulk-apply the same metadata fields to many wallpapers at once — used for
+   * batch tagging / batch categorization during the content pipeline.
+   *
+   * @returns Number of rows updated.
+   */
+  async bulkUpdateMetadata(wallpaperIds: number[], input: MetadataInput): Promise<number> {
+    if (wallpaperIds.length === 0) return 0;
+
+    const updates = this._buildMetadataUpdates(input);
+    if (Object.keys(updates).length <= 1) return 0; // nothing but updatedAt
+
+    const result = await db
       .update(wallpapers)
       .set(updates)
-      .where(eq(wallpapers.id, wallpaperId))
-      .returning({ id: wallpapers.id });
+      .where(inArray(wallpapers.id, wallpaperIds));
 
-    return row !== undefined;
+    return result.rowCount ?? wallpaperIds.length;
   }
+}
+
+interface MetadataInput {
+  title?: string;
+  description?: string | null;
+  category?: string | null;
+  tags?: string[];
+  colors?: string[];
+  aiPrompt?: string | null;
+  aiModel?: string | null;
+  isFeatured?: boolean;
 }
 
 /** Singleton export */

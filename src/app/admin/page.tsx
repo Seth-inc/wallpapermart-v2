@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
+import { useToast } from "@/components/Toast";
 import { ScheduleTab } from "./ScheduleTab";
 import {
   Shield,
@@ -28,6 +29,7 @@ import {
   Pencil,
   ChevronLeft,
   ChevronRight,
+  Upload,
 } from "lucide-react";
 
 interface StatsData {
@@ -153,6 +155,36 @@ export default function AdminPage() {
   const [aiUsage, setAiUsage] = useState<AiUsage | null>(null);
   const [sortFilter, setSortFilter] = useState("newest");
 
+  // Import tool (bulk content import — the initial content pipeline)
+  const [importOpen, setImportOpen] = useState(false);
+  const [importFiles, setImportFiles] = useState<File[]>([]);
+  const [importCategory, setImportCategory] = useState("");
+  const [importTags, setImportTags] = useState("");
+  const [importApprove, setImportApprove] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importResults, setImportResults] = useState<Array<{
+    filename: string;
+    status: "imported" | "duplicate" | "failed";
+    slug?: string;
+    error?: string;
+  }>>([]);
+  const [importError, setImportError] = useState("");
+
+  // Batch metadata editor (batch tagging / categorization)
+  const [batchEditOpen, setBatchEditOpen] = useState(false);
+  const [batchEditForm, setBatchEditForm] = useState({
+    category: "",
+    tags: "",
+    colors: "",
+    aiModel: "",
+    featured: "leave" as "leave" | "true" | "false",
+  });
+  const [batchSaving, setBatchSaving] = useState(false);
+  const [batchError, setBatchError] = useState("");
+
+  // Bumped after import / batch edits so the wallpaper list re-fetches.
+  const [refreshKey, setRefreshKey] = useState(0);
+
   // Users tab
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [usersLoading, setUsersLoading] = useState(true);
@@ -181,6 +213,7 @@ export default function AdminPage() {
   const [editError, setEditError] = useState("");
 
   const router = useRouter();
+  const { toast } = useToast();
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -215,7 +248,7 @@ export default function AdminPage() {
       .then((r) => r.json())
       .then((data) => setWallpapers(data.wallpapers || []))
       .catch(() => {});
-  }, [user, activeTab, statusFilter, searchQuery, sourceFilter, sortFilter]);
+  }, [user, activeTab, statusFilter, searchQuery, sourceFilter, sortFilter, refreshKey]);
 
   // Users tab — fetch on tab open and when filters change.
   useEffect(() => {
@@ -386,6 +419,92 @@ export default function AdminPage() {
       setEditError("Network error — check console");
     }
     setEditSaving(false);
+  };
+
+  const handleImport = async () => {
+    if (importFiles.length === 0) {
+      setImportError("Select at least one file");
+      return;
+    }
+    if (!importCategory.trim()) {
+      setImportError("Category is required");
+      return;
+    }
+    setImporting(true);
+    setImportError("");
+    setImportResults([]);
+    try {
+      const formData = new FormData();
+      importFiles.forEach((f) => formData.append("files", f));
+      formData.set("category", importCategory.trim());
+      if (importTags.trim()) formData.set("tags", importTags.trim());
+      if (importApprove) formData.set("approve", "true");
+      const res = await fetch("/api/admin/import", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setImportError(data.error || "Import failed");
+        return;
+      }
+      setImportResults(data.results || []);
+      toast("success", `Imported ${data.imported} wallpaper${data.imported === 1 ? "" : "s"}`);
+      setRefreshKey((k) => k + 1);
+      fetch("/api/admin/stats")
+        .then((r) => r.json())
+        .then((d) => setStats(d))
+        .catch(() => {});
+    } catch {
+      setImportError("Network error — check console");
+    }
+    setImporting(false);
+  };
+
+  const saveBatchEdit = async () => {
+    if (selectedIds.size === 0) return;
+    setBatchSaving(true);
+    setBatchError("");
+    try {
+      const metadata: Record<string, unknown> = {};
+      if (batchEditForm.category.trim()) metadata.category = batchEditForm.category.trim();
+      if (batchEditForm.tags.trim()) {
+        metadata.tags = batchEditForm.tags.split(",").map((t) => t.trim()).filter(Boolean);
+      }
+      if (batchEditForm.colors.trim()) {
+        metadata.colors = batchEditForm.colors.split(",").map((c) => c.trim()).filter(Boolean);
+      }
+      if (batchEditForm.aiModel.trim()) metadata.aiModel = batchEditForm.aiModel.trim();
+      if (batchEditForm.featured !== "leave") metadata.isFeatured = batchEditForm.featured === "true";
+
+      if (Object.keys(metadata).length === 0) {
+        setBatchError("Fill in at least one field");
+        return;
+      }
+
+      const res = await fetch("/api/admin/wallpapers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "metadata",
+          ids: [...selectedIds],
+          metadata,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBatchError(data.error || "Failed to update wallpapers");
+        return;
+      }
+      toast("success", `Updated ${data.count} wallpaper${data.count === 1 ? "" : "s"}`);
+      setBatchEditOpen(false);
+      setSelectedIds(new Set());
+      setBatchEditForm({ category: "", tags: "", colors: "", aiModel: "", featured: "leave" });
+      setRefreshKey((k) => k + 1);
+    } catch {
+      setBatchError("Network error — check console");
+    }
+    setBatchSaving(false);
   };
 
   const handleUserAction = async (id: number, action: "admin" | "delete") => {
@@ -726,6 +845,14 @@ export default function AdminPage() {
                     <option value="downloads" className="bg-dark-900">Most Downloaded</option>
                     <option value="likes" className="bg-dark-900">Most Liked</option>
                   </select>
+                  {/* Bulk import tool */}
+                  <button
+                    onClick={() => { setImportOpen(true); setImportError(""); setImportResults([]); }}
+                    className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs text-slate-300 hover:bg-white/10 transition flex items-center gap-1.5 shrink-0"
+                    title="Bulk import wallpapers"
+                  >
+                    <Upload size={14} /> Import
+                  </button>
                 </div>
               </div>
 
@@ -774,6 +901,13 @@ export default function AdminPage() {
                     className="px-3 py-1.5 rounded-lg bg-red-500/10 text-red-400 text-xs hover:bg-red-500/20 transition disabled:opacity-50"
                   >
                     Delete All
+                  </button>
+                  <button
+                    onClick={() => { setBatchEditOpen(true); setBatchError(""); }}
+                    disabled={bulkActionLoading}
+                    className="px-3 py-1.5 rounded-lg bg-blue-500/20 text-blue-400 text-xs hover:bg-blue-500/30 transition disabled:opacity-50"
+                  >
+                    Edit Fields
                   </button>
                   <button
                     onClick={() => setSelectedIds(new Set())}
@@ -1456,6 +1590,204 @@ export default function AdminPage() {
                   >
                     {editSaving && <Loader2 size={14} className="animate-spin" />}
                     Save Changes
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Bulk Import Modal */}
+          {importOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+              <div className="glass-strong rounded-2xl p-6 w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+                    <Upload size={16} className="text-neon-blue" />
+                    Bulk Import
+                  </h3>
+                  <button
+                    onClick={() => setImportOpen(false)}
+                    disabled={importing}
+                    className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 disabled:opacity-50"
+                    aria-label="Close"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Images (up to 20)</label>
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={importing}
+                      onChange={(e) => setImportFiles(Array.from(e.target.files || []))}
+                      className="w-full text-xs text-slate-400 file:mr-3 file:px-4 file:py-2 file:rounded-lg file:border-0 file:bg-white/10 file:text-slate-300 file:text-xs file:hover:bg-white/15 file:cursor-pointer"
+                    />
+                    {importFiles.length > 0 && (
+                      <p className="text-[10px] text-slate-500 mt-1">{importFiles.length} file(s) selected</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Category (shared)</label>
+                    <input
+                      type="text"
+                      value={importCategory}
+                      onChange={(e) => setImportCategory(e.target.value)}
+                      maxLength={100}
+                      placeholder="e.g. Nature"
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-slate-300 placeholder:text-slate-600 focus:outline-none focus:border-neon-blue/50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Tags (comma-separated, optional)</label>
+                    <input
+                      type="text"
+                      value={importTags}
+                      onChange={(e) => setImportTags(e.target.value)}
+                      placeholder="e.g. 4k, mountains"
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-slate-300 placeholder:text-slate-600 focus:outline-none focus:border-neon-blue/50"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={importApprove}
+                      onChange={(e) => setImportApprove(e.target.checked)}
+                      disabled={importing}
+                      className="w-4 h-4 rounded border-white/20 bg-white/5 text-green-500 focus:ring-green-500/50"
+                    />
+                    Approve immediately (skip moderation queue)
+                  </label>
+                </div>
+
+                {importError && <p className="mt-3 text-sm text-red-400">{importError}</p>}
+
+                {importResults.length > 0 && (
+                  <div className="mt-4 space-y-2 max-h-48 overflow-y-auto">
+                    {importResults.map((r, i) => (
+                      <div
+                        key={i}
+                        className={`px-3 py-2 rounded-lg text-xs flex items-start justify-between gap-2 ${
+                          r.status === "imported"
+                            ? "bg-green-500/10 text-green-400"
+                            : r.status === "duplicate"
+                              ? "bg-yellow-500/10 text-yellow-400"
+                              : "bg-red-500/10 text-red-400"
+                        }`}
+                      >
+                        <span className="truncate">{r.filename}</span>
+                        <span className="shrink-0 capitalize">{r.status}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-3 mt-6">
+                  <button
+                    onClick={() => setImportOpen(false)}
+                    disabled={importing}
+                    className="px-4 py-2 rounded-lg text-sm text-slate-400 hover:text-white transition disabled:opacity-50"
+                  >
+                    Close
+                  </button>
+                  <button
+                    onClick={handleImport}
+                    disabled={importing || importFiles.length === 0}
+                    className="px-4 py-2 rounded-lg text-sm font-medium bg-neon-blue/20 text-neon-blue hover:bg-neon-blue/30 transition disabled:opacity-50 flex items-center gap-2"
+                  >
+                    {importing && <Loader2 size={14} className="animate-spin" />}
+                    {importing ? "Importing..." : "Import"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Batch Metadata Edit Modal */}
+          {batchEditOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+              <div className="glass-strong rounded-2xl p-6 w-full max-w-lg mx-4">
+                <h3 className="text-lg font-semibold text-white mb-1 flex items-center gap-2">
+                  <Pencil size={16} className="text-neon-blue" />
+                  Edit {selectedIds.size} Wallpapers
+                </h3>
+                <p className="text-xs text-slate-500 mb-4">Only filled-in fields are applied to every selected wallpaper.</p>
+
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Category (set for all)</label>
+                    <input
+                      type="text"
+                      value={batchEditForm.category}
+                      onChange={(e) => setBatchEditForm((f) => ({ ...f, category: e.target.value }))}
+                      maxLength={100}
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-neon-blue/50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Tags (comma-separated, replaces existing)</label>
+                    <input
+                      type="text"
+                      value={batchEditForm.tags}
+                      onChange={(e) => setBatchEditForm((f) => ({ ...f, tags: e.target.value }))}
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-neon-blue/50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Colors (comma-separated, replaces existing)</label>
+                    <input
+                      type="text"
+                      value={batchEditForm.colors}
+                      onChange={(e) => setBatchEditForm((f) => ({ ...f, colors: e.target.value }))}
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-neon-blue/50"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">AI Model</label>
+                      <input
+                        type="text"
+                        value={batchEditForm.aiModel}
+                        onChange={(e) => setBatchEditForm((f) => ({ ...f, aiModel: e.target.value }))}
+                        maxLength={100}
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-neon-blue/50"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">Featured</label>
+                      <select
+                        value={batchEditForm.featured}
+                        onChange={(e) => setBatchEditForm((f) => ({ ...f, featured: e.target.value as "leave" | "true" | "false" }))}
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-slate-300 focus:outline-none"
+                      >
+                        <option value="leave" className="bg-dark-900">Leave as is</option>
+                        <option value="true" className="bg-dark-900">Feature</option>
+                        <option value="false" className="bg-dark-900">Unfeature</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {batchError && <p className="mt-3 text-sm text-red-400">{batchError}</p>}
+
+                <div className="flex items-center justify-end gap-3 mt-6">
+                  <button
+                    onClick={() => setBatchEditOpen(false)}
+                    disabled={batchSaving}
+                    className="px-4 py-2 rounded-lg text-sm text-slate-400 hover:text-white transition disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={saveBatchEdit}
+                    disabled={batchSaving}
+                    className="px-4 py-2 rounded-lg text-sm font-medium bg-neon-blue/20 text-neon-blue hover:bg-neon-blue/30 transition disabled:opacity-50 flex items-center gap-2"
+                  >
+                    {batchSaving && <Loader2 size={14} className="animate-spin" />}
+                    {batchSaving ? "Applying..." : `Apply to ${selectedIds.size}`}
                   </button>
                 </div>
               </div>

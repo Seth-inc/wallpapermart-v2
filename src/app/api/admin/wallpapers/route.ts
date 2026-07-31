@@ -133,7 +133,7 @@ async function deleteHandler(req: NextRequest) {
 /**
  * POST /api/admin/wallpapers — Bulk actions
  *
- * Body: { action: "approve" | "reject" | "delete", ids: number[], reason?: string }
+ * Body: { action: "approve" | "reject" | "delete" | "metadata", ids: number[], reason?: string, metadata?: {...} }
  */
 async function postHandler(req: NextRequest) {
   const adminId = await isAdminRequest(req);
@@ -144,7 +144,7 @@ async function postHandler(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { action, ids, reason } = body;
+    const { action, ids, reason, metadata } = body;
 
     if (!action || !ids || !Array.isArray(ids) || ids.length === 0) {
       return NextResponse.json({ error: "action and ids[] are required" }, { status: 400 });
@@ -165,6 +165,14 @@ async function postHandler(req: NextRequest) {
       case "delete":
         count = await moderationService.bulkDelete(ids, adminId, reason);
         break;
+      case "metadata":
+        // Batch tagging / batch categorization / batch field editing. Only
+        // fields present in `metadata` are applied to every selected id.
+        if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
+          return NextResponse.json({ error: "metadata object is required" }, { status: 400 });
+        }
+        count = await moderationService.bulkUpdateMetadata(ids, metadata);
+        break;
       default:
         return NextResponse.json({ error: `Unknown action: ${action}` }, { status: 400 });
     }
@@ -172,6 +180,9 @@ async function postHandler(req: NextRequest) {
     return NextResponse.json({ success: true, count });
   } catch (error) {
     monitoring.reportError(error, { route: "/api/admin/wallpapers", requestId });
+    if (error instanceof Error) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }
