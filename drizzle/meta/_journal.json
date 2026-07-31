@@ -15,6 +15,13 @@
       "when": 1785486870197,
       "tag": "0001_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1785489068696,
+      "tag": "0002_collection-position",
+      "breakpoints": true
     }
   ]
 }

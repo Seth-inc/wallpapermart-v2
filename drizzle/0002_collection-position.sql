@@ -1,0 +1,1 @@
+ALTER TABLE "collection_wallpapers" ADD COLUMN "position" integer DEFAULT 0 NOT NULL;

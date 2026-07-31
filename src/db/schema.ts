@@ -128,6 +128,8 @@ export const collectionWallpapers = pgTable(
     wallpaperId: integer("wallpaper_id")
       .references(() => wallpapers.id)
       .notNull(),
+    // Manual ordering within a collection (Phase 4, Module C).
+    position: integer("position").default(0).notNull(),
     addedAt: timestamp("added_at").defaultNow().notNull(),
   },
   (t) => [

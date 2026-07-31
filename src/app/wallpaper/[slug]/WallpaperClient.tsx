@@ -7,6 +7,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import WallpaperGrid from "@/components/WallpaperGrid";
 import DownloadModal from "@/components/DownloadModal";
+import CollectionPicker from "@/components/CollectionPicker";
 import ResponsiveWallpaperImage from "@/components/ResponsiveWallpaperImage";
 import {
   Download,
@@ -320,6 +321,7 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
                   {copied ? <Check size={16} className="text-green-400" /> : <Share2 size={16} />}
                   {copied ? "Copied!" : "Share"}
                 </button>
+                <CollectionPicker wallpaperId={wallpaper.id} title={wallpaper.title} />
                 <a
                   href={wallpaper.imageUrl}
                   target="_blank"
