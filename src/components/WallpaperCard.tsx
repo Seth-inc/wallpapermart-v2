@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { Eye, Download, Heart, Sparkles, ArrowUpRight } from "lucide-react";
+import ResponsiveWallpaperImage from "@/components/ResponsiveWallpaperImage";
 
 interface WallpaperCardProps {
   wallpaper: {
@@ -11,6 +11,7 @@ interface WallpaperCardProps {
     slug: string;
     imageUrl: string;
     thumbnailUrl: string | null;
+    previewUrl?: string | null;
     originalWidth: number;
     originalHeight: number;
     category: string | null;
@@ -37,13 +38,11 @@ export default function WallpaperCard({ wallpaper, priority }: WallpaperCardProp
     <Link href={`/wallpaper/${wallpaper.slug}`} className="masonry-item block group">
       <div className="relative rounded-2xl overflow-hidden card-hover bg-dark-800 border border-white/5 hover:border-white/10">
         <div style={{ height: `${displayHeight}px` }} className="relative w-full overflow-hidden">
-          <Image
-            src={wallpaper.thumbnailUrl || wallpaper.imageUrl}
-            alt={wallpaper.title}
-            fill
-            className="object-cover transition-all duration-700 group-hover:scale-110 group-hover:brightness-90"
-            sizes="(max-width: 480px) 100vw, (max-width: 768px) 50vw, (max-width: 1280px) 33vw, 25vw"
+          <ResponsiveWallpaperImage
+            wallpaper={wallpaper}
+            variant="card"
             priority={priority}
+            className="object-cover transition-all duration-700 group-hover:scale-110 group-hover:brightness-90"
           />
 
           {/* Top gradient */}

@@ -7,6 +7,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import WallpaperGrid from "@/components/WallpaperGrid";
 import DownloadModal from "@/components/DownloadModal";
+import ResponsiveWallpaperImage from "@/components/ResponsiveWallpaperImage";
 import {
   Download,
   Heart,
@@ -34,6 +35,7 @@ interface WallpaperData {
   description: string | null;
   imageUrl: string;
   thumbnailUrl: string | null;
+  previewUrl?: string | null;
   originalWidth: number;
   originalHeight: number;
   category: string | null;
@@ -271,13 +273,11 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
                 onClick={() => setShowPreview(true)}
               >
                 <div style={{ aspectRatio: `${wallpaper.originalWidth}/${wallpaper.originalHeight}`, maxHeight: "70vh" }}>
-                  <Image
-                    src={wallpaper.imageUrl}
-                    alt={wallpaper.title}
-                    fill
-                    className="object-contain"
+                  <ResponsiveWallpaperImage
+                    wallpaper={wallpaper}
+                    variant="detail"
                     priority
-                    sizes="(max-width: 1024px) 100vw, 66vw"
+                    className="object-contain"
                   />
                 </div>
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">

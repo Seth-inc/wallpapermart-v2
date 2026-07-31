@@ -183,6 +183,7 @@ export default function UploadPage() {
 
             {preview ? (
               <div className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element -- local data-URL preview; next/image cannot optimize data URLs */}
                 <img
                   src={preview}
                   alt="Preview"

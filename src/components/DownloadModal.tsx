@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import Image from "next/image";
 import { X, Download, Clock, Zap, CheckCircle } from "lucide-react";
 
 interface DownloadModalProps {
@@ -84,10 +85,12 @@ export default function DownloadModal({
         {/* Preview thumbnail */}
         {imageUrl && (
           <div className="relative h-32 bg-dark-800 overflow-hidden">
-            <img
+            <Image
               src={imageUrl}
               alt={wallpaperTitle}
-              className="w-full h-full object-cover opacity-60"
+              fill
+              sizes="384px"
+              className="object-cover opacity-60"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent" />
           </div>

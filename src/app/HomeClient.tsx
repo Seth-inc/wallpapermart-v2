@@ -5,6 +5,7 @@ import Image from "next/image";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import WallpaperGrid from "@/components/WallpaperGrid";
+import ResponsiveWallpaperImage from "@/components/ResponsiveWallpaperImage";
 import {
   TrendingUp,
   Clock,
@@ -28,6 +29,7 @@ interface WallpaperData {
   slug: string;
   imageUrl: string;
   thumbnailUrl: string | null;
+  previewUrl?: string | null;
   originalWidth: number;
   originalHeight: number;
   category: string | null;
@@ -177,12 +179,11 @@ export default function HomeClient({ data }: HomeProps) {
         <section className="max-w-7xl mx-auto px-4 sm:px-6 -mt-24 relative z-10 mb-20">
           <Link href={`/wallpaper/${heroWallpaper.slug}`} className="block group">
             <div className="relative h-72 sm:h-96 md:h-[500px] rounded-3xl overflow-hidden neon-glow">
-              <Image
-                src={heroWallpaper.imageUrl}
-                alt={heroWallpaper.title}
-                fill
-                className="object-cover transition-transform duration-1000 group-hover:scale-105"
+              <ResponsiveWallpaperImage
+                wallpaper={heroWallpaper}
+                variant="detail"
                 priority
+                className="object-cover transition-transform duration-1000 group-hover:scale-105"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
               <div className="absolute inset-0 bg-gradient-to-r from-black/40 via-transparent to-transparent" />
