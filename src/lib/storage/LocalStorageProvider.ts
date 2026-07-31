@@ -58,4 +58,14 @@ export class LocalStorageProvider implements StorageProvider {
     const normalized = storagePath.replace(/\\/g, "/");
     return normalized.startsWith("/") ? normalized : `/${normalized}`;
   }
+
+  /**
+   * Write + delete a marker file to verify the upload root is writable.
+   */
+  async probe(): Promise<void> {
+    const marker = path.join(UPLOAD_ROOT, ".health-probe");
+    fs.mkdirSync(UPLOAD_ROOT, { recursive: true });
+    fs.writeFileSync(marker, "ok");
+    fs.unlinkSync(marker);
+  }
 }
