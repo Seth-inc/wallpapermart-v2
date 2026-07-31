@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { wallpaperService } from "@/lib/services/WallpaperService";
 import { monitoring } from "@/lib/monitoring";
 import { logAfterRequest } from "@/lib/monitoring/timing";
+import { sanitizeSearchInput, parsePositiveInt } from "@/lib/validation";
+import { withRateLimit } from "@/lib/rate-limit";
 
 /**
  * GET /api/search?q=...&page=...
@@ -10,17 +12,17 @@ import { logAfterRequest } from "@/lib/monitoring/timing";
  * Results are ordered by popularity (downloads descending).
  * Searches are logged for trend analysis.
  */
-export async function GET(req: NextRequest) {
+async function searchHandler(req: NextRequest) {
   const requestId = req.headers.get("x-request-id") ?? undefined;
   const timing = logAfterRequest({ route: "/api/search", requestId });
 
   try {
     const { searchParams } = new URL(req.url);
-    const q = searchParams.get("q") || "";
-    const page = parseInt(searchParams.get("page") || "1");
+    const q = sanitizeSearchInput(searchParams.get("q") || "");
+    const page = parsePositiveInt(searchParams.get("page"), 1, 1000);
     const limit = 24;
 
-    if (!q.trim()) {
+    if (!q) {
       return NextResponse.json({ wallpapers: [], total: 0 });
     }
 
@@ -47,3 +49,5 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Search failed" }, { status: 500 });
   }
 }
+
+export const GET = withRateLimit("search", searchHandler);

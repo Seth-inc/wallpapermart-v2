@@ -4,6 +4,7 @@ import { getSession } from "@/lib/session";
 import { getVisitorId, getVisitorCookieConfig } from "@/lib/visitor";
 import { favoriteService } from "@/lib/services/FavoriteService";
 import { monitoring } from "@/lib/monitoring";
+import { withRateLimit } from "@/lib/rate-limit";
 
 /**
  * POST /api/wallpapers/[slug]/like
@@ -11,7 +12,7 @@ import { monitoring } from "@/lib/monitoring";
  * Toggle like on a wallpaper. Uses visitor ID (authenticated or cookie-based)
  * to track who liked what.
  */
-export async function POST(
+async function likeHandler(
   req: NextRequest,
   { params }: { params: Promise<{ slug: string }> },
 ) {
@@ -48,6 +49,8 @@ export async function POST(
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }
+
+export const POST = withRateLimit("like", likeHandler);
 
 /**
  * GET /api/wallpapers/[slug]/like

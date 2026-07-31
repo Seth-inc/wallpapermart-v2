@@ -35,7 +35,12 @@ export class ModerationService {
   async getQueue(
     filters: ModerationFilters,
   ): Promise<PaginatedResult<typeof wallpapers.$inferSelect>> {
-    const { page = 1, limit = 20, search, source, status = "pending", creatorId, dateFrom, dateTo } = filters;
+    const { page: rawPage = 1, limit: rawLimit = 20, search, source, status = "pending", creatorId, dateFrom, dateTo } = filters;
+
+    // Clamp pagination: page >= 1, 1 <= limit <= 100.
+    const page = Math.max(1, Math.floor(rawPage));
+    const limit = Math.min(100, Math.max(1, Math.floor(rawLimit)));
+
     const offset = (page - 1) * limit;
     const conditions: ReturnType<typeof eq>[] = [];
 

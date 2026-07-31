@@ -100,3 +100,43 @@ export async function validateImage(
 
   return { valid: true, width, height, aspectRatio };
 }
+
+/** Max characters for a search query. */
+export const SEARCH_QUERY_MAX = 100;
+
+/**
+ * Sanitize a user-supplied search query.
+ *
+ * Removes control characters and trims/caps the length. `%` and `_` are kept
+ * intentionally — the query is always parameter-bound (ILIKE with a bind
+ * placeholder), so LIKE wildcards in the input are harmless to SQL safety.
+ */
+export function sanitizeSearchInput(raw: string): string {
+  // Drop C0 control chars (U+0000–U+001F) and DEL (U+007F) without a regex
+  // char class, then trim and cap the length.
+  let out = "";
+  for (const ch of raw) {
+    const code = ch.charCodeAt(0);
+    if (code < 32 || code === 127) continue;
+    out += ch;
+    if (out.length >= SEARCH_QUERY_MAX) break;
+  }
+  return out.trim();
+}
+
+/**
+ * Parse a page/limit query param with safe bounds.
+ *
+ * Returns `fallback` when the value is missing, not an integer, or below 1;
+ * clamps to `max` so callers can never request unbounded offsets.
+ */
+export function parsePositiveInt(
+  raw: string | null | undefined,
+  fallback: number,
+  max = 100,
+): number {
+  if (raw === null || raw === undefined || raw === "") return fallback;
+  const n = Number.parseInt(raw, 10);
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(n, max);
+}

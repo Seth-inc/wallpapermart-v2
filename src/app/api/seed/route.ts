@@ -5,8 +5,9 @@ import { DEFAULT_CATEGORIES } from "@/lib/seed-data";
 import { sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { monitoring } from "@/lib/monitoring";
+import { withRateLimit } from "@/lib/rate-limit";
 
-export async function POST(req: NextRequest) {
+async function seedHandler(req: NextRequest) {
   const requestId = req.headers.get("x-request-id") ?? undefined;
   try {
     // Require BOOTSTRAP_SECRET header
@@ -84,3 +85,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Bootstrap failed", details: String(error) }, { status: 500 });
   }
 }
+
+export const POST = withRateLimit("seed", seedHandler);

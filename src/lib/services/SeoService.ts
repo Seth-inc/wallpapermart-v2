@@ -30,6 +30,21 @@ export interface SEOData {
 }
 
 /**
+ * Escape a user-controlled string for safe embedding inside a JSON-LD
+ * `<script>` block (the object is later serialized with `JSON.stringify`).
+ *
+ * Replacing `<`, `>`, `&` with their `\u`-escapes means the *serialized*
+ * output never contains a literal `</script>` that could break out of the
+ * tag, while JSON parsers decode the escapes back to the original values.
+ */
+function escapeJsonLdValue(value: string): string {
+  return value
+    .replace(/&/g, "\\u0026")
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e");
+}
+
+/**
  * SeoService — generates SEO metadata for wallpaper pages.
  *
  * All metadata is auto-generated from existing wallpaper data
@@ -107,20 +122,27 @@ export class SeoService {
   ): Record<string, unknown> {
     const url = `${baseUrl}/wallpaper/${wallpaper.slug}`;
 
+    // All user-controlled strings are escaped so a value containing
+    // `</script>` can't break out of the JSON-LD <script> block.
+    const title = escapeJsonLdValue(wallpaper.title);
+    const description = escapeJsonLdValue(
+      wallpaper.description || `${wallpaper.title} wallpaper`,
+    );
+
     return {
       "@context": "https://schema.org",
       "@type": "ImageObject",
-      name: wallpaper.title,
-      description: wallpaper.description || `${wallpaper.title} wallpaper`,
-      contentUrl: wallpaper.imageUrl,
-      thumbnailUrl: wallpaper.thumbnailUrl || wallpaper.imageUrl,
+      name: title,
+      description,
+      contentUrl: escapeJsonLdValue(wallpaper.imageUrl),
+      thumbnailUrl: escapeJsonLdValue(wallpaper.thumbnailUrl || wallpaper.imageUrl),
       uploadDate: typeof wallpaper.createdAt === "string"
         ? wallpaper.createdAt
         : wallpaper.createdAt?.toISOString?.() ?? new Date().toISOString(),
       author: wallpaper.creatorName
         ? {
             "@type": "Person",
-            name: wallpaper.creatorName,
+            name: escapeJsonLdValue(wallpaper.creatorName),
           }
         : undefined,
       ...(wallpaper.originalWidth && wallpaper.originalHeight

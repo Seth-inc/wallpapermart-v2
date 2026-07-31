@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/admin";
 import { schedulerService } from "@/lib/services/SchedulerService";
 import { monitoring } from "@/lib/monitoring";
+import { withRateLimit } from "@/lib/rate-limit";
 
 /**
  * GET /api/admin/scheduler
@@ -40,7 +41,7 @@ export async function GET(req: NextRequest) {
  * Trigger the daily generation cycle or retry failed jobs.
  * Body: { action: "run-cycle" | "retry" }
  */
-export async function POST(req: NextRequest) {
+async function postHandler(req: NextRequest) {
   const adminId = await isAdminRequest(req);
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
@@ -73,3 +74,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Failed to run scheduler" }, { status: 500 });
   }
 }
+
+export const POST = withRateLimit("admin", postHandler);

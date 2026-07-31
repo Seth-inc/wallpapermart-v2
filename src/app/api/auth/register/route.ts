@@ -5,8 +5,9 @@ import { eq, or } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { createSession } from "@/lib/session";
 import { monitoring } from "@/lib/monitoring";
+import { withRateLimit } from "@/lib/rate-limit";
 
-export async function POST(req: NextRequest) {
+async function registerHandler(req: NextRequest) {
   const requestId = req.headers.get("x-request-id") ?? undefined;
   try {
     const body = await req.json();
@@ -77,3 +78,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Registration failed" }, { status: 500 });
   }
 }
+
+export const POST = withRateLimit("register", registerHandler);

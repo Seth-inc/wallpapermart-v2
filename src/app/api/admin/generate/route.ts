@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/admin";
 import { generationService } from "@/lib/services/GenerationService";
 import { monitoring } from "@/lib/monitoring";
+import { withRateLimit } from "@/lib/rate-limit";
 
 /**
  * POST /api/admin/generate
@@ -9,7 +10,7 @@ import { monitoring } from "@/lib/monitoring";
  * Admin-only endpoint to trigger AI wallpaper generation.
  * Body: { count, category, style, model }
  */
-export async function POST(req: NextRequest) {
+async function generateHandler(req: NextRequest) {
   const adminId = await isAdminRequest(req);
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
@@ -49,3 +50,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withRateLimit("admin", generateHandler);

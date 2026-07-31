@@ -1,10 +1,7 @@
 import { db } from "@/db";
 import { wallpapers, downloadLogs } from "@/db/schema";
-import { eq, and, sql, gte } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { analyticsService } from "@/lib/services/AnalyticsService";
-
-const RATE_LIMIT_MAX = 30;
-const RATE_LIMIT_WINDOW_MINUTES = 10;
 
 export interface DownloadResult {
   downloadUrl: string;
@@ -13,31 +10,13 @@ export interface DownloadResult {
 }
 
 /**
- * DownloadService — tracks downloads with history and rate limiting.
+ * DownloadService — tracks downloads with history.
  *
- * Rate limiting is IP-based: max 30 downloads per 10-minute window.
- * All downloads are logged for analytics.
+ * Rate limiting is handled by the hybrid limiter (Module E, rule "download":
+ * 30 per 10 minutes per user/IP) at the route layer; this service only
+ * records the download and its analytics. All downloads are logged.
  */
 export class DownloadService {
-  /**
-   * Check if an IP address has exceeded the rate limit.
-   */
-  async isRateLimited(ipAddress: string): Promise<boolean> {
-    const windowStart = new Date(Date.now() - RATE_LIMIT_WINDOW_MINUTES * 60 * 1000);
-
-    const [result] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(downloadLogs)
-      .where(
-        and(
-          eq(downloadLogs.ipAddress, ipAddress),
-          gte(downloadLogs.downloadedAt, windowStart),
-        ),
-      );
-
-    return (result?.count ?? 0) >= RATE_LIMIT_MAX;
-  }
-
   /**
    * Record a download and return the best variant URL for the wallpaper.
    *

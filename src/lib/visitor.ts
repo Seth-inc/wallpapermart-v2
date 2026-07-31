@@ -1,7 +1,15 @@
 import crypto from "node:crypto";
 import type { RequestCookie } from "next/dist/compiled/@edge-runtime/cookies";
 
-const VISITOR_COOKIE = "visitor_id";
+/**
+ * Visitor cookie name — `__Host-` prefixed in production for the same reason
+ * as the session cookie (see session.ts). Dev keeps the bare name since
+ * `__Host-` requires HTTPS.
+ */
+export function getVisitorCookieName(): string {
+  return process.env.NODE_ENV === "production" ? "__Host-visitor_id" : "visitor_id";
+}
+
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365; // 1 year
 
 /**
@@ -24,7 +32,7 @@ export function getVisitorId(
   }
 
   // Anonymous — check for existing cookie
-  const existing = cookieStore.get(VISITOR_COOKIE)?.value;
+  const existing = cookieStore.get(getVisitorCookieName())?.value;
   if (existing) {
     return { visitorId: existing, needsCookie: false };
   }
@@ -53,7 +61,7 @@ export function getVisitorCookieConfig(value: string): {
   };
 } {
   return {
-    name: VISITOR_COOKIE,
+    name: getVisitorCookieName(),
     value,
     options: {
       httpOnly: true,

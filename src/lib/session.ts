@@ -8,7 +8,16 @@ export interface SessionPayload {
   isAdmin: boolean;
 }
 
-const SESSION_COOKIE = "session";
+/**
+ * Session cookie name. In production the `__Host-` prefix is used — it
+ * requires Secure + Path=/ + no Domain, all of which the cookie options
+ * below already satisfy, and protects against cookie-tossing by a sibling
+ * subdomain. Dev stays on the bare name because `__Host-` requires HTTPS.
+ */
+export function getSessionCookieName(): string {
+  return process.env.NODE_ENV === "production" ? "__Host-session" : "session";
+}
+
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 function getSecret(): string {
@@ -94,7 +103,7 @@ export async function createSession(payload: SessionPayload): Promise<{
   const token = sign(payload);
 
   return {
-    name: SESSION_COOKIE,
+    name: getSessionCookieName(),
     value: token,
     options: {
       httpOnly: true,
@@ -113,7 +122,7 @@ export async function createSession(payload: SessionPayload): Promise<{
 export async function getSession(): Promise<SessionPayload | null> {
   try {
     const cookieStore = await cookies();
-    const token = cookieStore.get(SESSION_COOKIE)?.value;
+    const token = cookieStore.get(getSessionCookieName())?.value;
     if (!token) return null;
     return verify(token);
   } catch {
@@ -145,7 +154,7 @@ export async function destroySession(): Promise<{
   };
 }> {
   return {
-    name: SESSION_COOKIE,
+    name: getSessionCookieName(),
     value: "",
     options: {
       httpOnly: true,

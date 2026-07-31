@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { getSessionFromToken } from "./session";
+import { getSessionCookieName, getSessionFromToken } from "./session";
 
 /**
  * Verify that the current request is from an authenticated admin user.
@@ -10,7 +10,7 @@ import { getSessionFromToken } from "./session";
  * Returns the user ID if admin, or null if not authenticated / not admin.
  */
 export async function isAdminRequest(req: NextRequest): Promise<number | null> {
-  const token = req.cookies.get("session")?.value;
+  const token = req.cookies.get(getSessionCookieName())?.value;
   if (!token) return null;
 
   const payload = getSessionFromToken(token);

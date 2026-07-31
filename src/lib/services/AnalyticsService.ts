@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { analyticsEvents, wallpapers } from "@/db/schema";
-import { eq, and, sql, gte, desc, lte } from "drizzle-orm";
+import { eq, and, sql, gte, desc, lte, inArray } from "drizzle-orm";
 import { monitoring } from "@/lib/monitoring";
 
 export interface DailyStat {
@@ -152,7 +152,7 @@ export class AnalyticsService {
     const wps = await db
       .select({ id: wallpapers.id, title: wallpapers.title, slug: wallpapers.slug })
       .from(wallpapers)
-      .where(sql`${wallpapers.id} IN (${ids.join(",")})`);
+      .where(inArray(wallpapers.id, ids));
 
     const wpMap = new Map(wps.map((w) => [w.id, w]));
 

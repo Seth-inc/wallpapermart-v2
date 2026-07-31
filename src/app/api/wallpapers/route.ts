@@ -4,6 +4,12 @@ import { uploadService } from "@/lib/services/UploadService";
 import { wallpaperService } from "@/lib/services/WallpaperService";
 import { monitoring } from "@/lib/monitoring";
 import { logAfterRequest } from "@/lib/monitoring/timing";
+import { withRateLimit } from "@/lib/rate-limit";
+
+/** Server-authoritative input caps for the upload form. */
+const MAX_TITLE_LENGTH = 300; // matches wallpapers.title varchar(300)
+const MAX_DESCRIPTION_LENGTH = 1000;
+const MAX_TAGS = 20;
 
 export async function GET(req: NextRequest) {
   const requestId = req.headers.get("x-request-id") ?? undefined;
@@ -45,7 +51,7 @@ export async function GET(req: NextRequest) {
  * Accepts multipart/form-data with the image file and metadata fields.
  * Requires authentication.  Server-authoritative validation via sharp.
  */
-export async function POST(req: NextRequest) {
+async function uploadHandler(req: NextRequest) {
   const requestId = req.headers.get("x-request-id") ?? undefined;
 
   // 1. Verify authentication
@@ -62,14 +68,41 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "File is required" }, { status: 400 });
     }
 
+    // 2. Server-authoritative input caps (client values are never trusted)
     const title = (form.get("title") as string)?.trim();
     if (!title) {
       return NextResponse.json({ error: "Title is required" }, { status: 400 });
+    }
+    if (title.length > MAX_TITLE_LENGTH) {
+      return NextResponse.json(
+        { error: `Title must be at most ${MAX_TITLE_LENGTH} characters` },
+        { status: 400 },
+      );
     }
 
     const category = (form.get("category") as string)?.trim();
     if (!category) {
       return NextResponse.json({ error: "Category is required" }, { status: 400 });
+    }
+
+    const description = ((form.get("description") as string) || "").trim() || null;
+    if (description && description.length > MAX_DESCRIPTION_LENGTH) {
+      return NextResponse.json(
+        { error: `Description must be at most ${MAX_DESCRIPTION_LENGTH} characters` },
+        { status: 400 },
+      );
+    }
+
+    const tagsRaw = (form.get("tags") as string) || "";
+    const tagCount = tagsRaw
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean).length;
+    if (tagCount > MAX_TAGS) {
+      return NextResponse.json(
+        { error: `At most ${MAX_TAGS} tags are allowed` },
+        { status: 400 },
+      );
     }
 
     // Convert file to buffer for server-side validation
@@ -80,9 +113,9 @@ export async function POST(req: NextRequest) {
       file: buffer,
       mimeType: file.type,
       title,
-      description: (form.get("description") as string) || null,
+      description,
       category,
-      tags: (form.get("tags") as string) || [],
+      tags: tagsRaw,
       isAiGenerated: form.get("isAiGenerated") === "true",
       source: "user",
       creatorId: session.id,
@@ -99,3 +132,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }
+
+export const POST = withRateLimit("upload", uploadHandler);

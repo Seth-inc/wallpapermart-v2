@@ -4,6 +4,7 @@ import { getVisitorId } from "@/lib/visitor";
 import { cookies } from "next/headers";
 import { downloadService } from "@/lib/services/DownloadService";
 import { monitoring } from "@/lib/monitoring";
+import { getClientIp, withRateLimit } from "@/lib/rate-limit";
 
 /**
  * POST /api/wallpapers/[slug]/download
@@ -11,9 +12,10 @@ import { monitoring } from "@/lib/monitoring";
  * Records a download with rate limiting. Returns the best image
  * variant URL for the requesting device.
  *
- * Rate limit: 30 downloads per 10 minutes per IP.
+ * Rate limit: 30 downloads per 10 minutes (per user, or per IP when
+ * anonymous) — enforced by the hybrid limiter (Module E).
  */
-export async function POST(
+async function downloadHandler(
   req: NextRequest,
   { params }: { params: Promise<{ slug: string }> },
 ) {
@@ -21,21 +23,7 @@ export async function POST(
   try {
     const { slug } = await params;
 
-    // Resolve IP from headers (handles proxies)
-    const forwarded = req.headers.get("x-forwarded-for");
-    const ipAddress = forwarded?.split(",")[0]?.trim() || "127.0.0.1";
-
-    // Rate limit check
-    const rateLimited = await downloadService.isRateLimited(ipAddress);
-    if (rateLimited) {
-      return NextResponse.json(
-        { error: "Rate limit exceeded. Try again later." },
-        {
-          status: 429,
-          headers: { "Retry-After": "600" },
-        },
-      );
-    }
+    const ipAddress = getClientIp(req);
 
     // Resolve user identity
     const session = await getSession();
@@ -69,3 +57,5 @@ export async function POST(
     return NextResponse.json({ error: "Download failed" }, { status: 500 });
   }
 }
+
+export const POST = withRateLimit("download", downloadHandler);

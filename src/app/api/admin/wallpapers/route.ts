@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { wallpapers } from "@/db/schema";
-import { desc, eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { isAdminRequest } from "@/lib/admin";
 import { moderationService } from "@/lib/services/ModerationService";
 import { monitoring } from "@/lib/monitoring";
+import { withRateLimit } from "@/lib/rate-limit";
 
 export async function GET(req: NextRequest) {
   const adminId = await isAdminRequest(req);
@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function PATCH(req: NextRequest) {
+async function patchHandler(req: NextRequest) {
   const adminId = await isAdminRequest(req);
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
@@ -89,7 +89,7 @@ export async function PATCH(req: NextRequest) {
   }
 }
 
-export async function DELETE(req: NextRequest) {
+async function deleteHandler(req: NextRequest) {
   const adminId = await isAdminRequest(req);
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
@@ -118,7 +118,7 @@ export async function DELETE(req: NextRequest) {
  *
  * Body: { action: "approve" | "reject" | "delete", ids: number[], reason?: string }
  */
-export async function POST(req: NextRequest) {
+async function postHandler(req: NextRequest) {
   const adminId = await isAdminRequest(req);
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
@@ -158,3 +158,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }
+
+// Mutating admin actions are rate-limited (rule "admin": 30 / min).
+export const PATCH = withRateLimit("admin", patchHandler);
+export const DELETE = withRateLimit("admin", deleteHandler);
+export const POST = withRateLimit("admin", postHandler);

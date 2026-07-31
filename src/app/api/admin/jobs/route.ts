@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/admin";
 import { jobQueueService } from "@/lib/services/JobQueueService";
 import { monitoring } from "@/lib/monitoring";
+import { withRateLimit } from "@/lib/rate-limit";
 
 /**
  * GET /api/admin/jobs
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest) {
  * Process pending jobs or retry failed ones.
  * Body: { action: "process" | "retry" }
  */
-export async function POST(req: NextRequest) {
+async function postHandler(req: NextRequest) {
   const adminId = await isAdminRequest(req);
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
@@ -64,3 +65,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Failed to process jobs" }, { status: 500 });
   }
 }
+
+export const POST = withRateLimit("admin", postHandler);
