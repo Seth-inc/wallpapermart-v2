@@ -1,63 +1,113 @@
+import sharp from "sharp";
 import { db } from "@/db";
 import { wallpapers, downloadLogs } from "@/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq, and, desc, sql, getTableColumns } from "drizzle-orm";
+import { storage } from "@/lib/storage";
 import { analyticsService } from "@/lib/services/AnalyticsService";
 
-export interface DownloadResult {
-  downloadUrl: string;
-  downloads: number;
-  variant: string;
+export type DownloadVariant = "original" | "desktop" | "mobile" | "preview";
+export type DownloadFormat = "original" | "webp" | "jpeg" | "png";
+
+export interface DownloadOptions {
+  userId?: number;
+  visitorId?: string;
+  ipAddress: string;
+  variant?: DownloadVariant;
+  format?: DownloadFormat;
 }
 
+export interface DownloadResult {
+  buffer: Buffer;
+  contentType: string;
+  filename: string;
+  downloads: number;
+  variant: DownloadVariant;
+  format: DownloadFormat;
+}
+
+export interface DownloadHistoryItem {
+  id: number;
+  downloadedAt: Date;
+  wallpaperId: number;
+  title: string;
+  slug: string;
+  thumbnailUrl: string | null;
+  imageUrl: string;
+}
+
+export interface DownloadHistoryPage {
+  downloads: DownloadHistoryItem[];
+  total: number;
+  page: number;
+  totalPages: number;
+}
+
+/** Display labels for the variant selector. */
+export const VARIANT_LABELS: Record<DownloadVariant, string> = {
+  original: "Original",
+  desktop: "Desktop",
+  mobile: "Mobile",
+  preview: "Preview",
+};
+
+const CONTENT_TYPES: Record<string, string> = {
+  webp: "image/webp",
+  jpeg: "image/jpeg",
+  jpg: "image/jpeg",
+  png: "image/png",
+};
+
 /**
- * DownloadService — tracks downloads with history.
+ * DownloadService — records downloads and prepares real download payloads.
  *
- * Rate limiting is handled by the hybrid limiter (Module E, rule "download":
- * 30 per 10 minutes per user/IP) at the route layer; this service only
- * records the download and its analytics. All downloads are logged.
+ * Rate limiting is handled by the hybrid limiter (rule "download": 30 per
+ * 10 minutes per user/IP) at the route layer. This service picks the
+ * variant, streams the bytes from storage, optionally converts the format
+ * with Sharp, and records the download + analytics.
  */
 export class DownloadService {
   /**
-   * Record a download and return the best variant URL for the wallpaper.
-   *
-   * @param slug  Wallpaper slug
-   * @param options  Download context
-   * @returns  Download URL, updated count, and variant used
+   * Prepare a downloadable payload for a wallpaper: resolve the variant
+   * source, fetch its bytes, optionally convert the format, and record the
+   * download. Returns null when the wallpaper does not exist.
    */
-  async processDownload(
+  async prepareDownload(
     slug: string,
-    options: {
-      userId?: number;
-      visitorId?: string;
-      ipAddress: string;
-      variant?: "original" | "desktop" | "mobile" | "preview";
-    },
+    options: DownloadOptions,
   ): Promise<DownloadResult | null> {
     const [wallpaper] = await db
       .select()
       .from(wallpapers)
       .where(eq(wallpapers.slug, slug))
       .limit(1);
-
     if (!wallpaper) return null;
 
-    // Determine the best variant URL
-    const variant = options.variant ?? "original";
-    let downloadUrl = wallpaper.imageUrl;
+    const variant: DownloadVariant = options.variant ?? "original";
+    const sourceUrl = this.variantSourceUrl(wallpaper, variant);
 
-    switch (variant) {
-      case "desktop":
-        downloadUrl = wallpaper.desktopUrl ?? wallpaper.imageUrl;
-        break;
-      case "mobile":
-        downloadUrl = wallpaper.mobileUrl ?? wallpaper.imageUrl;
-        break;
-      case "preview":
-        downloadUrl = wallpaper.previewUrl ?? wallpaper.imageUrl;
-        break;
+    // Fetch source bytes from storage (works for local and R2 providers).
+    let buffer = await storage.get(sourceUrl);
+
+    // Determine the source format from the URL extension.
+    const sourceExt = this.extensionOf(sourceUrl);
+    const requested: DownloadFormat = options.format ?? "original";
+    const targetExt = requested === "original" ? sourceExt : requested;
+
+    // Convert the format on the fly when it differs from the source.
+    if (targetExt !== sourceExt) {
+      const sharpInstance = sharp(buffer);
+      if (targetExt === "png") {
+        buffer = await sharpInstance.png().toBuffer();
+      } else if (targetExt === "jpeg") {
+        buffer = await sharpInstance.jpeg({ quality: 92 }).toBuffer();
+      } else {
+        buffer = await sharpInstance.webp({ quality: 92 }).toBuffer();
+      }
     }
 
-    // Log the download
+    const filename = `${slug}-${variant}.${targetExt}`;
+
+    // Record the download.
     await db.insert(downloadLogs).values({
       wallpaperId: wallpaper.id,
       userId: options.userId ?? null,
@@ -65,13 +115,13 @@ export class DownloadService {
       ipAddress: options.ipAddress,
     });
 
-    // Track analytics event
-    analyticsService.recordEvent("download", {
-      wallpaperId: wallpaper.id,
-      userId: options.userId,
-    }).catch(() => {});
+    analyticsService
+      .recordEvent("download", {
+        wallpaperId: wallpaper.id,
+        userId: options.userId,
+      })
+      .catch(() => {});
 
-    // Increment download count and update lastDownload timestamp
     const [updated] = await db
       .update(wallpapers)
       .set({
@@ -82,42 +132,75 @@ export class DownloadService {
       .returning({ downloads: wallpapers.downloads });
 
     return {
-      downloadUrl,
+      buffer,
+      contentType: CONTENT_TYPES[targetExt] ?? "application/octet-stream",
+      filename,
       downloads: updated?.downloads ?? wallpaper.downloads + 1,
       variant,
+      format: requested,
     };
   }
 
   /**
-   * Get download stats for a wallpaper.
+   * A user's download history, newest first, paginated.
    */
-  async getWallpaperStats(wallpaperId: number): Promise<{
-    total: number;
-    uniqueIps: number;
-    lastDownload: Date | null;
-  }> {
-    const [totalResult] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(downloadLogs)
-      .where(eq(downloadLogs.wallpaperId, wallpaperId));
+  async getHistory(
+    userId: number,
+    options: { page?: number; limit?: number } = {},
+  ): Promise<DownloadHistoryPage> {
+    const page = Math.max(1, Math.floor(options.page ?? 1));
+    const limit = Math.min(50, Math.max(1, Math.floor(options.limit ?? 24)));
+    const offset = (page - 1) * limit;
 
-    const [uniqueResult] = await db
-      .select({ count: sql<number>`count(DISTINCT ip_address)::int` })
+    const rows = await db
+      .select({
+        ...getTableColumns(downloadLogs),
+        total: sql<number>`count(*) OVER()::int`,
+        title: wallpapers.title,
+        slug: wallpapers.slug,
+        thumbnailUrl: wallpapers.thumbnailUrl,
+        imageUrl: wallpapers.imageUrl,
+      })
       .from(downloadLogs)
-      .where(eq(downloadLogs.wallpaperId, wallpaperId));
+      .innerJoin(wallpapers, eq(downloadLogs.wallpaperId, wallpapers.id))
+      .where(eq(downloadLogs.userId, userId))
+      .orderBy(desc(downloadLogs.downloadedAt))
+      .limit(limit)
+      .offset(offset);
 
-    const [lastResult] = await db
-      .select({ lastDownload: downloadLogs.downloadedAt })
-      .from(downloadLogs)
-      .where(eq(downloadLogs.wallpaperId, wallpaperId))
-      .orderBy(sql`${downloadLogs.downloadedAt} DESC`)
-      .limit(1);
-
+    const total = rows[0]?.total ?? 0;
     return {
-      total: totalResult?.count ?? 0,
-      uniqueIps: uniqueResult?.count ?? 0,
-      lastDownload: lastResult?.lastDownload ?? null,
+      downloads: rows.map(({ total: _t, ...rest }) => rest),
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
     };
+  }
+
+  /**
+   * Resolve the source URL for a variant, falling back to the original.
+   */
+  private variantSourceUrl(
+    wallpaper: typeof wallpapers.$inferSelect,
+    variant: DownloadVariant,
+  ): string {
+    switch (variant) {
+      case "desktop":
+        return wallpaper.desktopUrl ?? wallpaper.imageUrl;
+      case "mobile":
+        return wallpaper.mobileUrl ?? wallpaper.imageUrl;
+      case "preview":
+        return wallpaper.previewUrl ?? wallpaper.imageUrl;
+      default:
+        return wallpaper.imageUrl;
+    }
+  }
+
+  /** Extract the lowercase extension (without the dot) from a URL path. */
+  private extensionOf(url: string): string {
+    const clean = url.split("?")[0];
+    const match = /\.([a-z0-9]{2,5})$/i.exec(clean);
+    return match ? match[1].toLowerCase() : "jpg";
   }
 }
 

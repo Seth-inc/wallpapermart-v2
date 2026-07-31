@@ -16,6 +16,7 @@ import {
   S3Client,
   PutObjectCommand,
   DeleteObjectCommand,
+  GetObjectCommand,
 } from "@aws-sdk/client-s3";
 import type { StorageProvider } from "./types";
 import { getConfig } from "@/lib/config";
@@ -87,6 +88,26 @@ export class R2Provider implements StorageProvider {
     );
 
     return this.getUrl(key);
+  }
+
+  /**
+   * Read a stored object's bytes. Accepts the public URL (CDN base
+   * stripped) or a bare key.
+   */
+  async get(url: string): Promise<Buffer> {
+    const base = getConfig().storage.r2.publicBaseUrl;
+    let key = url.replace(/\\/g, "/");
+    if (base && key.startsWith(base.replace(/\/$/, "") + "/")) {
+      key = key.slice(base.replace(/\/$/, "").length + 1);
+    }
+    key = key.startsWith("/") ? key.slice(1) : key;
+
+    const bucketName = getConfig().storage.r2.bucketName;
+    const response = await getClient().send(
+      new GetObjectCommand({ Bucket: bucketName, Key: key }),
+    );
+    if (!response.Body) throw new Error(`Object ${key} has no body`);
+    return Buffer.from(await response.Body.transformToByteArray());
   }
 
   async delete(filePath: string): Promise<void> {

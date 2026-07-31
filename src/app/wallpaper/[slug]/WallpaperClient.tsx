@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
@@ -13,15 +13,10 @@ import {
   Download,
   Heart,
   Eye,
-  Monitor,
-  Smartphone,
-  Tablet,
   Share2,
   ArrowLeft,
   Sparkles,
-  Calendar,
   Maximize2,
-  ChevronDown,
   Check,
   Copy,
   ExternalLink,
@@ -37,6 +32,8 @@ interface WallpaperData {
   imageUrl: string;
   thumbnailUrl: string | null;
   previewUrl?: string | null;
+  mobileUrl?: string | null;
+  desktopUrl?: string | null;
   originalWidth: number;
   originalHeight: number;
   category: string | null;
@@ -51,22 +48,18 @@ interface WallpaperData {
   createdAt: string;
 }
 
-const RESOLUTIONS = {
-  Desktop: [
-    { label: "HD 720p", width: 1280, height: 720 },
-    { label: "Full HD 1080p", width: 1920, height: 1080 },
-    { label: "2K QHD", width: 2560, height: 1440 },
-    { label: "4K UHD", width: 3840, height: 2160 },
-  ],
-  Mobile: [
-    { label: "iPhone", width: 1179, height: 2556 },
-    { label: "Android", width: 1080, height: 2400 },
-  ],
-  Tablet: [
-    { label: "iPad", width: 2048, height: 2732 },
-    { label: "Surface", width: 2880, height: 1920 },
-  ],
-};
+interface VariantOption {
+  key: string;
+  label: string;
+  detail: string;
+}
+
+const FORMAT_OPTIONS = [
+  { key: "original", label: "Original" },
+  { key: "webp", label: "WebP" },
+  { key: "jpeg", label: "JPEG" },
+  { key: "png", label: "PNG" },
+];
 
 function formatNumber(n: number): string {
   if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
@@ -85,87 +78,64 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
   const [liked, setLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
   const [downloadCount, setDownloadCount] = useState(0);
-  const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [copiedColor, setCopiedColor] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [showDownloadModal, setShowDownloadModal] = useState(false);
-  const [selectedResolution, setSelectedResolution] = useState<string>("");
+  const [variant, setVariant] = useState<string>("original");
+  const [format, setFormat] = useState<string>("original");
 
   useEffect(() => {
-    const fetchWallpaper = async () => {
-      setLoading(true);
-      try {
-        const res = await fetch(`/api/wallpapers/${slug}`);
-        const data = await res.json();
+    let cancelled = false;
+    fetch(`/api/wallpapers/${slug}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
         if (data.wallpaper) {
           setWallpaper(data.wallpaper);
           setRelated(data.related || []);
           setLikeCount(data.wallpaper.likes || 0);
           setDownloadCount(data.wallpaper.downloads || 0);
         }
-      } catch {
-        // ignore
-      }
-      setLoading(false);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
     };
-    fetchWallpaper();
   }, [slug]);
 
   // Fetch like status on mount
   useEffect(() => {
-    const fetchLikeStatus = async () => {
-      try {
-        const res = await fetch(`/api/wallpapers/${slug}/like`);
-        if (res.ok) {
-          const data = await res.json();
-          setLiked(data.liked);
-        }
-      } catch {
-        // ignore
-      }
+    let cancelled = false;
+    fetch(`/api/wallpapers/${slug}/like`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data) setLiked(Boolean(data.liked));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
     };
-    fetchLikeStatus();
   }, [slug]);
 
   const handleLike = async () => {
-    // Optimistic toggle
     setLiked((prev) => !prev);
     setLikeCount((c) => (liked ? c - 1 : c + 1));
     try {
       const res = await fetch(`/api/wallpapers/${slug}/like`, { method: "POST" });
       if (res.ok) {
         const data = await res.json();
-        // Sync with server response
         setLiked(data.liked);
         setLikeCount(data.likes);
       }
     } catch {
-      // Revert on error
       setLiked((prev) => !prev);
       setLikeCount((c) => (liked ? c + 1 : c - 1));
     }
   };
-
-  const openDownloadModal = (resolution?: string) => {
-    if (wallpaper) {
-      setSelectedResolution(resolution || `Original (${wallpaper.originalWidth}×${wallpaper.originalHeight})`);
-      setShowDownloadModal(true);
-    }
-  };
-
-  const executeDownload = useCallback(async () => {
-    if (!wallpaper) return;
-    try {
-      await fetch(`/api/wallpapers/${slug}/download`, { method: "POST" });
-      setDownloadCount((c) => c + 1);
-
-      // Open image in new tab
-      window.open(wallpaper.imageUrl, "_blank");
-    } catch (err) {
-      console.error("Download error:", err);
-    }
-  }, [wallpaper, slug]);
 
   const handleShare = async () => {
     const url = window.location.href;
@@ -218,6 +188,33 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
     );
   }
 
+  // Real variant options — only those with an actual stored file.
+  const variants: VariantOption[] = [
+    {
+      key: "original",
+      label: "Original",
+      detail: `${wallpaper.originalWidth}×${wallpaper.originalHeight}`,
+    },
+    ...(wallpaper.desktopUrl
+      ? [{ key: "desktop", label: "Desktop", detail: "Optimized for desktop" }]
+      : []),
+    ...(wallpaper.mobileUrl
+      ? [{ key: "mobile", label: "Mobile", detail: "Optimized for mobile" }]
+      : []),
+    ...(wallpaper.previewUrl
+      ? [{ key: "preview", label: "Preview", detail: "Compact preview" }]
+      : []),
+  ];
+
+  const selectedVariant = variants.find((v) => v.key === variant) ?? variants[0];
+  const downloadUrl = `/api/wallpapers/${slug}/download?variant=${selectedVariant.key}&format=${format}`;
+
+  const openDownloadModal = (variantKey?: string, formatKey?: string) => {
+    setVariant(variantKey || "original");
+    setFormat(formatKey || "original");
+    setShowDownloadModal(true);
+  };
+
   return (
     <div className="min-h-screen bg-dark-950">
       <Navbar />
@@ -226,10 +223,12 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
       <DownloadModal
         isOpen={showDownloadModal}
         onClose={() => setShowDownloadModal(false)}
-        onDownload={executeDownload}
+        downloadUrl={downloadUrl}
         wallpaperTitle={wallpaper.title}
-        resolution={selectedResolution}
+        resolution={`${selectedVariant.label}${selectedVariant.key === "original" ? ` (${selectedVariant.detail})` : ""}`}
         imageUrl={wallpaper.thumbnailUrl || wallpaper.imageUrl}
+        format={format === "original" ? undefined : format}
+        onDownload={() => setDownloadCount((c) => c + 1)}
       />
 
       {/* Fullscreen Preview */}
@@ -241,6 +240,7 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
           <button
             className="absolute top-4 right-4 p-3 rounded-full bg-white/10 hover:bg-white/20 text-white z-10"
             onClick={() => setShowPreview(false)}
+            aria-label="Close preview"
           >
             <X size={24} />
           </button>
@@ -302,7 +302,7 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
               </div>
 
               {/* Actions */}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
                   onClick={handleLike}
                   className={`flex items-center gap-2 px-4 py-2 rounded-lg border transition ${
@@ -418,44 +418,45 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
                   </p>
                 </div>
 
-                {/* Resolution options */}
+                {/* Real variant options */}
                 <div className="p-4 rounded-2xl bg-white/3 border border-white/5">
                   <p className="text-xs text-slate-500 uppercase tracking-wider mb-3">Choose Size</p>
-
-                  {Object.entries(RESOLUTIONS).map(([category, sizes]) => (
-                    <div key={category} className="mb-2 last:mb-0">
+                  <div className="space-y-1">
+                    {variants.map((v) => (
                       <button
-                        onClick={() => setExpandedCategory(expandedCategory === category ? null : category)}
-                        className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg hover:bg-white/5 transition"
+                        key={v.key}
+                        onClick={() => openDownloadModal(v.key, format)}
+                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition ${
+                          variant === v.key
+                            ? "bg-neon-blue/10 text-white border border-neon-blue/30"
+                            : "hover:bg-white/5 text-slate-300 border border-transparent"
+                        }`}
                       >
-                        <span className="flex items-center gap-2 text-sm text-slate-300">
-                          {category === "Desktop" && <Monitor size={14} />}
-                          {category === "Mobile" && <Smartphone size={14} />}
-                          {category === "Tablet" && <Tablet size={14} />}
-                          {category}
-                        </span>
-                        <ChevronDown
-                          size={14}
-                          className={`text-slate-500 transition-transform ${expandedCategory === category ? "rotate-180" : ""}`}
-                        />
+                        <span className="text-sm">{v.label}</span>
+                        <span className="text-[10px] text-slate-500">{v.detail}</span>
                       </button>
+                    ))}
+                  </div>
 
-                      {expandedCategory === category && (
-                        <div className="mt-1 ml-6 space-y-1">
-                          {sizes.map((size) => (
-                            <button
-                              key={size.label}
-                              onClick={() => openDownloadModal(`${size.label} (${size.width}×${size.height})`)}
-                              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm text-slate-400 hover:bg-white/5 hover:text-white transition"
-                            >
-                              <span>{size.label}</span>
-                              <span className="text-[10px] text-slate-600">{size.width}×{size.height}</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                  <p className="text-xs text-slate-500 uppercase tracking-wider mt-4 mb-2">Format</p>
+                  <div className="flex gap-1.5 flex-wrap">
+                    {FORMAT_OPTIONS.map((f) => (
+                      <button
+                        key={f.key}
+                        onClick={() => openDownloadModal(variant, f.key)}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs transition ${
+                          format === f.key
+                            ? "bg-neon-purple/20 text-white border border-neon-purple/30"
+                            : "bg-white/5 text-slate-400 hover:text-white border border-transparent"
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-slate-600 mt-3">
+                    WebP / JPEG / PNG are converted on the fly by the server.
+                  </p>
                 </div>
 
                 {/* Info */}

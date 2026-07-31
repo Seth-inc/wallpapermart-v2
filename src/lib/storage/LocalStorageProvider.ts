@@ -60,6 +60,16 @@ export class LocalStorageProvider implements StorageProvider {
   }
 
   /**
+   * Read a stored file's bytes. Accepts a public URL (`/uploads/...`) or a
+   * storage-relative path (`uploads/...`).
+   */
+  async get(url: string): Promise<Buffer> {
+    const relative = url.startsWith("/") ? url.slice(1) : url;
+    const absolutePath = path.join(process.cwd(), "public", relative);
+    return fs.readFileSync(absolutePath);
+  }
+
+  /**
    * Write + delete a marker file to verify the upload root is writable.
    */
   async probe(): Promise<void> {

@@ -30,6 +30,13 @@ export interface StorageProvider {
   getUrl(path: string): string;
 
   /**
+   * Fetch a stored file's bytes by its public URL (or storage-relative
+   * path). Used for streaming downloads and on-the-fly format conversion.
+   * Throws when the file does not exist.
+   */
+  get(url: string): Promise<Buffer>;
+
+  /**
    * Optional connectivity/read-write probe used by the health check.
    * Implemented by providers that can verify themselves; the health report
    * marks storage "degraded" when absent rather than failing hard.
