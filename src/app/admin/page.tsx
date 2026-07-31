@@ -24,8 +24,10 @@ import {
   TrendingUp,
   BarChart3,
   Activity,
-  Settings,
   Loader2,
+  Pencil,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 
 interface StatsData {
@@ -44,16 +46,21 @@ interface WallpaperData {
   id: number;
   title: string;
   slug: string;
+  description: string | null;
   imageUrl: string;
   thumbnailUrl: string | null;
   status: string;
   source: string;
   category: string | null;
+  tags: string[];
+  colors: string[];
   views: number;
   downloads: number;
   likes: number;
   isAiGenerated: boolean;
   isFeatured: boolean;
+  aiPrompt: string | null;
+  aiModel: string | null;
   creatorName: string | null;
   nsfwScore: number | null;
   qualityScore: number | null;
@@ -66,6 +73,18 @@ interface UserData {
   username: string;
   displayName: string | null;
   isAdmin: boolean;
+}
+
+interface AdminUser {
+  id: number;
+  email: string;
+  username: string;
+  displayName: string | null;
+  avatar: string | null;
+  isAdmin: boolean;
+  totalUploads: number;
+  totalDownloads: number;
+  createdAt: string;
 }
 
 interface ProviderHealth {
@@ -111,7 +130,7 @@ export default function AdminPage() {
   const [user, setUser] = useState<UserData | null>(null);
   const [stats, setStats] = useState<StatsData | null>(null);
   const [wallpapers, setWallpapers] = useState<WallpaperData[]>([]);
-  const [activeTab, setActiveTab] = useState<"dashboard" | "wallpapers" | "pending" | "ai" | "searches" | "schedule">("dashboard");
+  const [activeTab, setActiveTab] = useState<"dashboard" | "wallpapers" | "pending" | "ai" | "searches" | "users" | "schedule">("dashboard");
   const [genCategory, setGenCategory] = useState("Abstract");
   const [genModel, setGenModel] = useState("stable-diffusion-xl");
   const [genCount, setGenCount] = useState(1);
@@ -132,6 +151,35 @@ export default function AdminPage() {
   const [bulkActionLoading, setBulkActionLoading] = useState(false);
   const [aiModels, setAiModels] = useState<{ providers: ProviderHealth[]; models: AvailableModel[] } | null>(null);
   const [aiUsage, setAiUsage] = useState<AiUsage | null>(null);
+  const [sortFilter, setSortFilter] = useState("newest");
+
+  // Users tab
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [usersLoading, setUsersLoading] = useState(true);
+  const [userSearch, setUserSearch] = useState("");
+  const [userAdminOnly, setUserAdminOnly] = useState(false);
+  const [userSort, setUserSort] = useState("newest");
+  const [userPage, setUserPage] = useState(1);
+  const [userTotalPages, setUserTotalPages] = useState(0);
+  const [userTotal, setUserTotal] = useState(0);
+  const [userActionLoading, setUserActionLoading] = useState<number | null>(null);
+  const [confirmUserDelete, setConfirmUserDelete] = useState<AdminUser | null>(null);
+
+  // Wallpaper metadata editor
+  const [editModal, setEditModal] = useState<WallpaperData | null>(null);
+  const [editForm, setEditForm] = useState({
+    title: "",
+    description: "",
+    category: "",
+    tags: "",
+    colors: "",
+    aiPrompt: "",
+    aiModel: "",
+    isFeatured: false,
+  });
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState("");
+
   const router = useRouter();
 
   useEffect(() => {
@@ -162,11 +210,34 @@ export default function AdminPage() {
     const params = new URLSearchParams({ status });
     if (searchQuery) params.set("search", searchQuery);
     if (sourceFilter !== "all") params.set("source", sourceFilter);
+    if (sortFilter !== "newest") params.set("sort", sortFilter);
     fetch(`/api/admin/wallpapers?${params}`)
       .then((r) => r.json())
       .then((data) => setWallpapers(data.wallpapers || []))
       .catch(() => {});
-  }, [user, activeTab, statusFilter, searchQuery, sourceFilter]);
+  }, [user, activeTab, statusFilter, searchQuery, sourceFilter, sortFilter]);
+
+  // Users tab — fetch on tab open and when filters change.
+  useEffect(() => {
+    if (!user?.isAdmin || activeTab !== "users") return;
+    const params = new URLSearchParams({ page: String(userPage), limit: "20", sort: userSort });
+    if (userSearch) params.set("search", userSearch);
+    if (userAdminOnly) params.set("adminOnly", "true");
+    let cancelled = false;
+    fetch(`/api/admin/users?${params}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        setUsers(data.users || []);
+        setUserTotal(data.total || 0);
+        setUserTotalPages(data.totalPages || 0);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setUsersLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [user, activeTab, userSearch, userAdminOnly, userSort, userPage]);
 
   // AI engine status + usage come from the server — provider API keys are
   // never exposed to the client.
@@ -213,8 +284,6 @@ export default function AdminPage() {
     setActionLoading(null);
   };
 
-  const modelsReady = (aiModels?.providers ?? []).some((p) => p.healthy);
-
   // If the stored selection is not currently available (e.g. a provider key
   // was removed), fall back to the first available model. Derived during
   // render so no setState-in-effect is needed.
@@ -254,6 +323,100 @@ export default function AdminPage() {
     setGenerating(false);
   };
 
+  const openEditModal = (wp: WallpaperData) => {
+    setEditModal(wp);
+    setEditForm({
+      title: wp.title,
+      description: wp.description || "",
+      category: wp.category || "",
+      tags: (wp.tags || []).join(", "),
+      colors: (wp.colors || []).join(", "),
+      aiPrompt: wp.aiPrompt || "",
+      aiModel: wp.aiModel || "",
+      isFeatured: wp.isFeatured,
+    });
+    setEditError("");
+  };
+
+  const saveEdit = async () => {
+    if (!editModal) return;
+    setEditSaving(true);
+    setEditError("");
+    try {
+      const tags = editForm.tags.split(",").map((t) => t.trim()).filter(Boolean);
+      const colors = editForm.colors.split(",").map((c) => c.trim()).filter(Boolean);
+      const res = await fetch("/api/admin/wallpapers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editModal.id,
+          title: editForm.title,
+          description: editForm.description,
+          category: editForm.category,
+          tags,
+          colors,
+          aiPrompt: editForm.aiPrompt,
+          aiModel: editForm.aiModel,
+          isFeatured: editForm.isFeatured,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setEditError(data.error || "Failed to save changes");
+        return;
+      }
+      // Reflect the edits in the local list.
+      setWallpapers((prev) => prev.map((w) =>
+        w.id === editModal.id
+          ? {
+              ...w,
+              title: editForm.title,
+              description: editForm.description || null,
+              category: editForm.category || null,
+              tags,
+              colors,
+              aiPrompt: editForm.aiPrompt || null,
+              aiModel: editForm.aiModel || null,
+              isFeatured: editForm.isFeatured,
+            }
+          : w,
+      ));
+      setEditModal(null);
+    } catch {
+      setEditError("Network error — check console");
+    }
+    setEditSaving(false);
+  };
+
+  const handleUserAction = async (id: number, action: "admin" | "delete") => {
+    setUserActionLoading(id);
+    try {
+      if (action === "admin") {
+        const target = users.find((u) => u.id === id);
+        if (!target) return;
+        const res = await fetch("/api/admin/users", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id, isAdmin: !target.isAdmin }),
+        });
+        if (res.ok) {
+          setUsers((prev) => prev.map((u) => (u.id === id ? { ...u, isAdmin: !u.isAdmin } : u)));
+        }
+      } else {
+        const res = await fetch("/api/admin/users", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id }),
+        });
+        if (res.ok) {
+          setUsers((prev) => prev.filter((u) => u.id !== id));
+          setConfirmUserDelete(null);
+        }
+      }
+    } catch {}
+    setUserActionLoading(null);
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -268,6 +431,7 @@ export default function AdminPage() {
     { key: "dashboard", label: "Dashboard", icon: <LayoutDashboard size={16} /> },
     { key: "wallpapers", label: "Wallpapers", icon: <ImageIcon size={16} /> },
     { key: "pending", label: "Pending", icon: <Clock size={16} />, count: stats?.pendingWallpapers },
+    { key: "users", label: "Users", icon: <Users size={16} /> },
     { key: "ai", label: "AI Engine", icon: <Sparkles size={16} /> },
     { key: "searches", label: "Searches", icon: <Search size={16} /> },
     { key: "schedule", label: "Schedule", icon: <Clock size={16} /> },
@@ -376,6 +540,9 @@ export default function AdminPage() {
                   </button>
                   <button onClick={() => setActiveTab("ai")} className="px-4 py-3 rounded-lg bg-purple-500/10 text-purple-400 text-sm hover:bg-purple-500/20 transition">
                     AI Engine
+                  </button>
+                  <button onClick={() => setActiveTab("users")} className="px-4 py-3 rounded-lg bg-indigo-500/10 text-indigo-400 text-sm hover:bg-indigo-500/20 transition">
+                    Manage Users
                   </button>
                   <Link href="/" className="px-4 py-3 rounded-lg bg-green-500/10 text-green-400 text-sm hover:bg-green-500/20 transition text-center">
                     View Website
@@ -546,6 +713,19 @@ export default function AdminPage() {
                       <option value="archived" className="bg-dark-900">Archived</option>
                     </select>
                   )}
+                  {/* Sort */}
+                  <select
+                    value={sortFilter}
+                    onChange={(e) => setSortFilter(e.target.value)}
+                    className="bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-slate-300 focus:outline-none"
+                    title="Sort"
+                  >
+                    <option value="newest" className="bg-dark-900">Newest</option>
+                    <option value="oldest" className="bg-dark-900">Oldest</option>
+                    <option value="views" className="bg-dark-900">Most Viewed</option>
+                    <option value="downloads" className="bg-dark-900">Most Downloaded</option>
+                    <option value="likes" className="bg-dark-900">Most Liked</option>
+                  </select>
                 </div>
               </div>
 
@@ -698,6 +878,14 @@ export default function AdminPage() {
                           <Star size={14} />
                         </button>
                         <button
+                          onClick={() => openEditModal(wp)}
+                          disabled={actionLoading === wp.id}
+                          className="p-2 rounded-lg bg-white/5 text-slate-500 hover:bg-neon-blue/10 hover:text-neon-blue transition disabled:opacity-50"
+                          title="Edit metadata"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
                           onClick={() => handleAction(wp.id, "delete")}
                           disabled={actionLoading === wp.id}
                           className="p-2 rounded-lg bg-white/5 text-slate-500 hover:bg-red-500/10 hover:text-red-400 transition disabled:opacity-50"
@@ -803,31 +991,6 @@ export default function AdminPage() {
                     </div>
                   </div>
                 )}
-              </div>
-
-              {/* AI Pipeline Status */}
-              <div className="glass rounded-xl p-6">
-                <h3 className="text-base font-semibold text-white mb-4">AI Pipeline Status</h3>
-                <div className="space-y-4">
-                  {[
-                    { label: "Internet Trends", status: "Ready", color: "bg-green-400" },
-                    { label: "Trending Topics", status: "Ready", color: "bg-green-400" },
-                    { label: "Prompt Generator", status: "Ready", color: "bg-green-400" },
-                    { label: "AI Models", status: modelsReady ? "API Keys Configured" : "Configure API Keys", color: modelsReady ? "bg-green-400" : "bg-yellow-400" },
-                    { label: "Quality Checker", status: "Ready", color: "bg-green-400" },
-                    { label: "NSFW Detection", status: "Basic", color: "bg-green-400" },
-                    { label: "Upload Pipeline", status: "Ready", color: "bg-green-400" },
-                    { label: "Admin Approval", status: "Active", color: "bg-green-400" },
-                  ].map((step, i) => (
-                    <div key={i} className="flex items-center justify-between px-4 py-3 rounded-lg bg-white/3">
-                      <div className="flex items-center gap-3">
-                        <div className={`w-2 h-2 rounded-full ${step.color}`} />
-                        <span className="text-sm text-slate-300">{step.label}</span>
-                      </div>
-                      <span className="text-xs text-slate-500">{step.status}</span>
-                    </div>
-                  ))}
-                </div>
               </div>
 
               {/* Provider Status */}
@@ -964,25 +1127,146 @@ export default function AdminPage() {
                 )}
               </div>
 
-              <div className="glass rounded-xl p-6">
-                <h3 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
-                  <Settings size={16} />
-                  Automatic Learning
-                </h3>
-                <p className="text-sm text-slate-400 mb-4">
-                  The AI engine tracks searches, downloads, likes, and views to learn what wallpapers users want.
-                  It then automatically generates new content based on demand.
-                </p>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {["Searches", "Downloads", "Likes", "Time on Page"].map((metric) => (
-                    <div key={metric} className="px-4 py-3 rounded-lg bg-white/3 text-center">
-                      <p className="text-xs text-slate-400">{metric}</p>
-                      <div className="w-2 h-2 rounded-full bg-green-400 mx-auto mt-2" />
-                      <p className="text-[10px] text-green-400 mt-1">Tracking</p>
+            </div>
+          )}
+
+          {/* Users */}
+          {activeTab === "users" && (
+            <div className="space-y-6">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <h1 className="text-2xl font-bold text-white flex items-center gap-2 shrink-0">
+                  <Users size={24} />
+                  User Management
+                </h1>
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <div className="relative flex-1 sm:flex-initial">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                    <input
+                      type="text"
+                      placeholder="Search name or email..."
+                      value={userSearch}
+                      onChange={(e) => { setUserSearch(e.target.value); setUsersLoading(true); }}
+                      className="w-full sm:w-48 bg-white/5 border border-white/10 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-300 placeholder:text-slate-600 focus:outline-none focus:border-neon-blue/50"
+                    />
+                  </div>
+                  <label className="flex items-center gap-1.5 text-xs text-slate-400 whitespace-nowrap">
+                    <input
+                      type="checkbox"
+                      checked={userAdminOnly}
+                      onChange={(e) => { setUserAdminOnly(e.target.checked); setUsersLoading(true); }}
+                      className="w-3.5 h-3.5 rounded border-white/20 bg-white/5 text-neon-blue focus:ring-neon-blue/50"
+                    />
+                    Admins
+                  </label>
+                  <select
+                    value={userSort}
+                    onChange={(e) => { setUserSort(e.target.value); setUsersLoading(true); }}
+                    className="bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-xs text-slate-300 focus:outline-none"
+                    title="Sort users"
+                  >
+                    <option value="newest" className="bg-dark-900">Newest</option>
+                    <option value="oldest" className="bg-dark-900">Oldest</option>
+                    <option value="uploads" className="bg-dark-900">Most Uploads</option>
+                    <option value="downloads" className="bg-dark-900">Most Downloads</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span>{userTotal} user{userTotal !== 1 ? "s" : ""}</span>
+                {userTotalPages > 1 && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => { setUserPage((p) => Math.max(1, p - 1)); setUsersLoading(true); }}
+                      disabled={userPage <= 1}
+                      className="p-1.5 rounded-lg bg-white/5 text-slate-300 hover:bg-white/10 transition disabled:opacity-40"
+                      title="Previous page"
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <span>Page {userPage} / {userTotalPages}</span>
+                    <button
+                      onClick={() => { setUserPage((p) => Math.min(userTotalPages, p + 1)); setUsersLoading(true); }}
+                      disabled={userPage >= userTotalPages}
+                      className="p-1.5 rounded-lg bg-white/5 text-slate-300 hover:bg-white/10 transition disabled:opacity-40"
+                      title="Next page"
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {usersLoading && users.length === 0 ? (
+                <div className="flex items-center justify-center py-16">
+                  <Loader2 size={24} className="animate-spin text-neon-blue" />
+                </div>
+              ) : users.length === 0 ? (
+                <div className="glass rounded-xl p-12 text-center">
+                  <Users size={48} className="text-slate-600 mx-auto mb-4" />
+                  <p className="text-slate-400">No users found</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {users.map((u) => (
+                    <div key={u.id} className="glass rounded-xl p-4 flex items-center gap-4">
+                      <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-neon-blue to-neon-purple flex items-center justify-center text-xs font-bold text-white overflow-hidden shrink-0">
+                        {u.avatar ? (
+                          <Image
+                            src={u.avatar}
+                            alt=""
+                            width={40}
+                            height={40}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          (u.displayName || u.username)[0].toUpperCase()
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-0.5">
+                          <p className="text-sm font-medium text-white truncate">
+                            {u.displayName || u.username}
+                          </p>
+                          {u.isAdmin && (
+                            <span className="px-1.5 py-0.5 rounded bg-neon-blue/20 text-neon-blue text-[9px] flex items-center gap-1">
+                              <Shield size={9} /> Admin
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 truncate">
+                          @{u.username} · {u.email}
+                        </p>
+                        <p className="text-[10px] text-slate-600">
+                          {u.totalUploads} uploads · {u.totalDownloads} downloads · joined {new Date(u.createdAt).toLocaleDateString()}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          onClick={() => handleUserAction(u.id, "admin")}
+                          disabled={userActionLoading === u.id}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition disabled:opacity-50 ${
+                            u.isAdmin
+                              ? "bg-white/5 text-slate-400 hover:bg-white/10"
+                              : "bg-neon-blue/10 text-neon-blue hover:bg-neon-blue/20"
+                          }`}
+                          title={u.isAdmin ? "Revoke admin" : "Make admin"}
+                        >
+                          {u.isAdmin ? "Revoke Admin" : "Make Admin"}
+                        </button>
+                        <button
+                          onClick={() => setConfirmUserDelete(u)}
+                          disabled={userActionLoading === u.id}
+                          className="p-2 rounded-lg bg-white/5 text-slate-500 hover:bg-red-500/10 hover:text-red-400 transition disabled:opacity-50"
+                          title="Delete user"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
-              </div>
+              )}
             </div>
           )}
 
@@ -1053,6 +1337,154 @@ export default function AdminPage() {
                     className="px-4 py-2 rounded-lg text-sm font-medium bg-red-500/20 text-red-400 hover:bg-red-500/30 transition disabled:opacity-50"
                   >
                     {bulkActionLoading ? "Processing..." : "Confirm"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Edit Metadata Modal */}
+          {editModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+              <div className="glass-strong rounded-2xl p-6 w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto">
+                <h3 className="text-lg font-semibold text-white mb-1 flex items-center gap-2">
+                  <Pencil size={16} className="text-neon-blue" />
+                  Edit Wallpaper
+                </h3>
+                <p className="text-xs text-slate-500 mb-4 truncate">{editModal.slug}</p>
+
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Title</label>
+                    <input
+                      type="text"
+                      value={editForm.title}
+                      onChange={(e) => setEditForm((f) => ({ ...f, title: e.target.value }))}
+                      maxLength={300}
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-neon-blue/50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Description</label>
+                    <textarea
+                      value={editForm.description}
+                      onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
+                      maxLength={1000}
+                      rows={3}
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-neon-blue/50 resize-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">Category</label>
+                      <input
+                        type="text"
+                        value={editForm.category}
+                        onChange={(e) => setEditForm((f) => ({ ...f, category: e.target.value }))}
+                        maxLength={100}
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-neon-blue/50"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">AI Model</label>
+                      <input
+                        type="text"
+                        value={editForm.aiModel}
+                        onChange={(e) => setEditForm((f) => ({ ...f, aiModel: e.target.value }))}
+                        maxLength={100}
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-neon-blue/50"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">Tags (comma-separated)</label>
+                      <input
+                        type="text"
+                        value={editForm.tags}
+                        onChange={(e) => setEditForm((f) => ({ ...f, tags: e.target.value }))}
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-neon-blue/50"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">Colors (comma-separated)</label>
+                      <input
+                        type="text"
+                        value={editForm.colors}
+                        onChange={(e) => setEditForm((f) => ({ ...f, colors: e.target.value }))}
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-neon-blue/50"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">AI Prompt</label>
+                    <textarea
+                      value={editForm.aiPrompt}
+                      onChange={(e) => setEditForm((f) => ({ ...f, aiPrompt: e.target.value }))}
+                      maxLength={2000}
+                      rows={3}
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-slate-300 focus:outline-none focus:border-neon-blue/50 resize-none"
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={editForm.isFeatured}
+                      onChange={(e) => setEditForm((f) => ({ ...f, isFeatured: e.target.checked }))}
+                      className="w-4 h-4 rounded border-white/20 bg-white/5 text-yellow-500 focus:ring-yellow-500/50"
+                    />
+                    Featured wallpaper
+                  </label>
+                </div>
+
+                {editError && (
+                  <p className="mt-3 text-sm text-red-400">{editError}</p>
+                )}
+
+                <div className="flex items-center justify-end gap-3 mt-6">
+                  <button
+                    onClick={() => setEditModal(null)}
+                    disabled={editSaving}
+                    className="px-4 py-2 rounded-lg text-sm text-slate-400 hover:text-white transition disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={saveEdit}
+                    disabled={editSaving || !editForm.title.trim()}
+                    className="px-4 py-2 rounded-lg text-sm font-medium bg-neon-blue/20 text-neon-blue hover:bg-neon-blue/30 transition disabled:opacity-50 flex items-center gap-2"
+                  >
+                    {editSaving && <Loader2 size={14} className="animate-spin" />}
+                    Save Changes
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Confirm User Delete Modal */}
+          {confirmUserDelete && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+              <div className="glass-strong rounded-2xl p-6 w-full max-w-md mx-4">
+                <h3 className="text-lg font-semibold text-white mb-2">Delete User</h3>
+                <p className="text-sm text-slate-400 mb-4">
+                  Permanently delete <span className="text-white font-medium">{confirmUserDelete.displayName || confirmUserDelete.username}</span>?
+                  This removes their account, wallpapers, collections, likes and download history. This action cannot be undone.
+                </p>
+                <div className="flex items-center justify-end gap-3">
+                  <button
+                    onClick={() => setConfirmUserDelete(null)}
+                    disabled={userActionLoading === confirmUserDelete.id}
+                    className="px-4 py-2 rounded-lg text-sm text-slate-400 hover:text-white transition disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => handleUserAction(confirmUserDelete.id, "delete")}
+                    disabled={userActionLoading === confirmUserDelete.id}
+                    className="px-4 py-2 rounded-lg text-sm font-medium bg-red-500/20 text-red-400 hover:bg-red-500/30 transition disabled:opacity-50"
+                  >
+                    {userActionLoading === confirmUserDelete.id ? "Deleting..." : "Delete User"}
                   </button>
                 </div>
               </div>

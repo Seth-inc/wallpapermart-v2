@@ -22,6 +22,7 @@ export async function GET(req: NextRequest) {
     const creatorIdParam = searchParams.get("creatorId");
     const dateFrom = searchParams.get("dateFrom") || undefined;
     const dateTo = searchParams.get("dateTo") || undefined;
+    const sort = searchParams.get("sort") || "newest";
 
     const result = await moderationService.getQueue({
       page,
@@ -32,6 +33,7 @@ export async function GET(req: NextRequest) {
       creatorId: creatorIdParam ? parseInt(creatorIdParam) : null,
       dateFrom: dateFrom ?? null,
       dateTo: dateTo ?? null,
+      sort,
     });
 
     return NextResponse.json({
@@ -55,7 +57,7 @@ async function patchHandler(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { id, status, isFeatured, rejectReason } = body;
+    const { id, status, rejectReason } = body;
 
     if (!id) {
       return NextResponse.json({ error: "ID required" }, { status: 400 });
@@ -76,15 +78,30 @@ async function patchHandler(req: NextRequest) {
       );
     }
 
-    if (isFeatured !== undefined) {
-      await db.execute(
-        sql`UPDATE wallpapers SET is_featured = ${isFeatured}, updated_at = NOW() WHERE id = ${id}`,
-      );
+    // Metadata edits (title/description/category/tags/colors/AI fields/featured).
+    // Only fields present in the body are applied.
+    const metadata = {
+      title: body.title,
+      description: body.description,
+      category: body.category,
+      tags: body.tags,
+      colors: body.colors,
+      aiPrompt: body.aiPrompt,
+      aiModel: body.aiModel,
+      isFeatured: body.isFeatured,
+    };
+    const hasMetadata = Object.values(metadata).some((v) => v !== undefined);
+
+    if (hasMetadata) {
+      await moderationService.updateMetadata(id, metadata);
     }
 
     return NextResponse.json({ success: true });
   } catch (error) {
     monitoring.reportError(error, { route: "/api/admin/wallpapers", requestId });
+    if (error instanceof Error) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }

@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { wallpapers, moderationLogs } from "@/db/schema";
-import { eq, and, sql, desc, inArray, ilike, getTableColumns } from "drizzle-orm";
+import { eq, and, sql, asc, desc, inArray, ilike, getTableColumns } from "drizzle-orm";
 
 export interface ModerationFilters {
   page?: number;
@@ -11,6 +11,8 @@ export interface ModerationFilters {
   creatorId?: number | null;
   dateFrom?: string | null;
   dateTo?: string | null;
+  /** Sort order: newest | oldest | views | downloads | likes */
+  sort?: string;
 }
 
 export interface PaginatedResult<T> {
@@ -18,6 +20,25 @@ export interface PaginatedResult<T> {
   total: number;
   page: number;
   totalPages: number;
+}
+
+/**
+ * Normalize a list of strings (tags/colors): trim, drop empties, dedupe
+ * case-insensitively, cap item length and total count.
+ */
+function cleanList(values: string[], max = 20): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of values ?? []) {
+    const item = (raw ?? "").trim();
+    if (!item) continue;
+    const key = item.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item.slice(0, 50));
+    if (out.length >= max) break;
+  }
+  return out;
 }
 
 /**
@@ -35,7 +56,7 @@ export class ModerationService {
   async getQueue(
     filters: ModerationFilters,
   ): Promise<PaginatedResult<typeof wallpapers.$inferSelect>> {
-    const { page: rawPage = 1, limit: rawLimit = 20, search, source, status = "pending", creatorId, dateFrom, dateTo } = filters;
+    const { page: rawPage = 1, limit: rawLimit = 20, search, source, status = "pending", creatorId, dateFrom, dateTo, sort } = filters;
 
     // Clamp pagination: page >= 1, 1 <= limit <= 100.
     const page = Math.max(1, Math.floor(rawPage));
@@ -77,13 +98,20 @@ export class ModerationService {
 
     const where = conditions.length > 0 ? and(...conditions) : undefined;
 
+    const orderByCol =
+      sort === "oldest" ? asc(wallpapers.createdAt)
+        : sort === "views" ? desc(wallpapers.views)
+          : sort === "downloads" ? desc(wallpapers.downloads)
+            : sort === "likes" ? desc(wallpapers.likes)
+              : desc(wallpapers.createdAt);
+
     // Single round trip: `count(*) OVER()` carries the total on every row, so
     // the separate COUNT query is unnecessary.
     const items = await db
       .select({ ...getTableColumns(wallpapers), total: sql<number>`count(*) OVER()::int` })
       .from(wallpapers)
       .where(where)
-      .orderBy(desc(wallpapers.createdAt))
+      .orderBy(orderByCol)
       .limit(limit)
       .offset(offset);
 
@@ -222,6 +250,69 @@ export class ModerationService {
       .from(moderationLogs)
       .where(eq(moderationLogs.wallpaperId, wallpaperId))
       .orderBy(desc(moderationLogs.createdAt));
+  }
+
+  /**
+   * Edit a wallpaper's metadata (title, description, category, tags, colors,
+   * AI prompt/model, featured flag). Only provided fields are changed; the
+   * slug is intentionally left untouched so existing links keep working.
+   *
+   * @returns false when the wallpaper does not exist, true otherwise.
+   */
+  async updateMetadata(
+    wallpaperId: number,
+    input: {
+      title?: string;
+      description?: string | null;
+      category?: string | null;
+      tags?: string[];
+      colors?: string[];
+      aiPrompt?: string | null;
+      aiModel?: string | null;
+      isFeatured?: boolean;
+    },
+  ): Promise<boolean> {
+    const updates: Partial<Record<string, unknown>> = { updatedAt: new Date() };
+
+    if (input.title !== undefined) {
+      const title = input.title.trim();
+      if (!title) throw new Error("Title is required");
+      if (title.length > 300) throw new Error("Title must be 300 characters or fewer");
+      updates.title = title;
+    }
+    if (input.description !== undefined) {
+      const description = input.description?.trim() ?? null;
+      if (description && description.length > 1000) throw new Error("Description must be 1000 characters or fewer");
+      updates.description = description;
+    }
+    if (input.category !== undefined) {
+      const category = input.category?.trim() ?? null;
+      if (category && category.length > 100) throw new Error("Category must be 100 characters or fewer");
+      updates.category = category;
+    }
+    if (input.tags !== undefined) updates.tags = cleanList(input.tags);
+    if (input.colors !== undefined) updates.colors = cleanList(input.colors);
+    if (input.aiPrompt !== undefined) {
+      const aiPrompt = input.aiPrompt?.trim() ?? null;
+      if (aiPrompt && aiPrompt.length > 2000) throw new Error("Prompt must be 2000 characters or fewer");
+      updates.aiPrompt = aiPrompt;
+    }
+    if (input.aiModel !== undefined) {
+      const aiModel = input.aiModel?.trim() ?? null;
+      if (aiModel && aiModel.length > 100) throw new Error("Model must be 100 characters or fewer");
+      updates.aiModel = aiModel;
+    }
+    if (input.isFeatured !== undefined) updates.isFeatured = input.isFeatured;
+
+    if (Object.keys(updates).length <= 1) return false; // nothing but updatedAt
+
+    const [row] = await db
+      .update(wallpapers)
+      .set(updates)
+      .where(eq(wallpapers.id, wallpaperId))
+      .returning({ id: wallpapers.id });
+
+    return row !== undefined;
   }
 }
 

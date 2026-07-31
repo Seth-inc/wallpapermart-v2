@@ -10,7 +10,7 @@ import {
   moderationLogs,
   aiGenerationLogs,
 } from "@/db/schema";
-import { eq, and, ne, inArray, or, sql } from "drizzle-orm";
+import { eq, and, ne, inArray, or, asc, desc, sql } from "drizzle-orm";
 import { storage } from "@/lib/storage";
 import { monitoring } from "@/lib/monitoring";
 import bcrypt from "bcryptjs";
@@ -194,6 +194,122 @@ export class UserService {
       totalCollections: totalCollections[0]?.count ?? 0,
       createdAt: user.createdAt?.toISOString?.() ?? String(user.createdAt),
     };
+  }
+
+  /**
+   * List users for the admin panel with search, pagination and sorting.
+   * Admin-only — the full user row (including email) is returned.
+   */
+  async listUsers(filters: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    adminOnly?: boolean;
+    sort?: string;
+  }): Promise<{
+    items: Array<{
+      id: number;
+      email: string;
+      username: string;
+      displayName: string | null;
+      avatar: string | null;
+      isAdmin: boolean;
+      totalUploads: number;
+      totalDownloads: number;
+      createdAt: string;
+    }>;
+    total: number;
+    page: number;
+    totalPages: number;
+  }> {
+    const { page: rawPage = 1, limit: rawLimit = 20, search, adminOnly, sort = "newest" } = filters;
+
+    const page = Math.max(1, Math.floor(rawPage));
+    const limit = Math.min(100, Math.max(1, Math.floor(rawLimit)));
+    const offset = (page - 1) * limit;
+
+    const conditions: ReturnType<typeof eq>[] = [];
+    if (search) {
+      const pattern = `%${search}%`;
+      conditions.push(
+        sql`(${users.username} ILIKE ${pattern} OR ${users.displayName} ILIKE ${pattern} OR ${users.email} ILIKE ${pattern})` as unknown as ReturnType<typeof eq>,
+      );
+    }
+    if (adminOnly) {
+      conditions.push(eq(users.isAdmin, true));
+    }
+    const where = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const orderByCol =
+      sort === "oldest" ? asc(users.createdAt)
+        : sort === "uploads" ? desc(users.totalUploads)
+          : sort === "downloads" ? desc(users.totalDownloads)
+            : desc(users.createdAt);
+
+    const rows = await db
+      .select({
+        id: users.id,
+        email: users.email,
+        username: users.username,
+        displayName: users.displayName,
+        avatar: users.avatar,
+        isAdmin: users.isAdmin,
+        totalUploads: users.totalUploads,
+        totalDownloads: users.totalDownloads,
+        createdAt: users.createdAt,
+        total: sql<number>`count(*) OVER()::int`,
+      })
+      .from(users)
+      .where(where)
+      .orderBy(orderByCol)
+      .limit(limit)
+      .offset(offset);
+
+    const total = rows[0]?.total ?? 0;
+
+    return {
+      items: rows.map(({ total: _total, ...rest }) => ({
+        ...rest,
+        createdAt: rest.createdAt.toISOString?.() ?? String(rest.createdAt),
+      })),
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  /**
+   * Grant or revoke admin privileges. Returns the updated user, or null when
+   * the user does not exist. Admin-only.
+   */
+  async setAdmin(userId: number, isAdmin: boolean): Promise<{
+    id: number;
+    email: string;
+    username: string;
+    displayName: string | null;
+    avatar: string | null;
+    isAdmin: boolean;
+    totalUploads: number;
+    totalDownloads: number;
+    createdAt: string;
+  } | null> {
+    const [row] = await db
+      .update(users)
+      .set({ isAdmin, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+      .returning({
+        id: users.id,
+        email: users.email,
+        username: users.username,
+        displayName: users.displayName,
+        avatar: users.avatar,
+        isAdmin: users.isAdmin,
+        totalUploads: users.totalUploads,
+        totalDownloads: users.totalDownloads,
+        createdAt: users.createdAt,
+      });
+
+    return row ? { ...row, createdAt: row.createdAt.toISOString?.() ?? String(row.createdAt) } : null;
   }
 
   /**
