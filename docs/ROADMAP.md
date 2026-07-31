@@ -89,7 +89,68 @@
 - [x] New features match existing service patterns
 - [x] Documentation updated
 
-## Phase 3: Community & Social
+## Phase 3: Production Infrastructure & Deployment ✅
+
+### Module A — Production Database ✅
+- [x] Versioned migration files (`drizzle/0000_init.sql` baseline)
+- [x] `db:generate` / `db:migrate` / `db:migrate:node` scripts
+- [x] Indexes on high-traffic access paths
+- [x] New tables: `ai_generation_logs`, `rate_limit_events`
+- [x] Central env validation (`src/lib/config.ts`)
+- [x] Configurable pool size (`DATABASE_POOL_MAX`)
+
+### Module B — Cloud Storage (R2) ✅
+- [x] `R2Provider` via `@aws-sdk/client-s3` (SigV4 + endpoint override)
+- [x] Env-only provider switch (`STORAGE_PROVIDER=local|r2`)
+- [x] Storage `probe()` for health checks
+- [x] URL backfill script for provider switches
+
+### Module C — CDN Preparation ✅
+- [x] `output: "standalone"` build
+- [x] `next/image` remote patterns from `R2_PUBLIC_BASE_URL`
+- [x] Immutable cache headers on `/uploads/*`; `s-maxage` on public lists
+- [x] `ResponsiveWallpaperImage` variant selection component
+
+### Module D — AI Provider Infrastructure ✅
+- [x] 5 providers (Stability AI, Replicate, fal.ai, Hugging Face, Together AI)
+- [x] `AIProviderManager` — priority failover + exponential backoff
+- [x] `ai_generation_logs` audit (success / error / fallback)
+- [x] `MODEL_OVERRIDES` single source of truth
+- [x] Admin `/api/admin/models` + `/api/admin/ai/usage`
+- [x] `getAvailableModels()` driven by `isConfigured()`
+
+### Module E — Production Security ✅
+- [x] Hybrid rate limiter (memory + DB backstop)
+- [x] CSP + security headers (production only)
+- [x] `__Host-` cookie prefix in production
+- [x] Optional CORS (`CORS_ALLOWED_ORIGINS`)
+- [x] Input validation (`src/lib/validation.ts`, pagination clamps)
+- [x] `x-request-id` middleware
+- [x] SQL injection fix (`inArray`) + JSON-LD `</script>` escape
+
+### Module F — Performance ✅
+- [x] Single-hash upload pipeline (indexed exact + bounded perceptual scan)
+- [x] `count(*) OVER()` pagination (no separate COUNT)
+- [x] Parallelized homepage + ISR (`revalidate = 300`)
+- [x] Null-category guard in `getWallpaperBySlug`
+- [x] Retention cleanup job (analytics 180d, search logs 90d)
+
+### Module G — Monitoring & Observability ✅
+- [x] JSON logger (`LOG_LEVEL` / `LOG_FORMAT`)
+- [x] `monitoring` facade + error-reporting sweep (Sentry-ready)
+- [x] `instrumentation.ts` (startup validation + `onRequestError`)
+- [x] Request timing on hot GET routes
+- [x] Expanded `/api/health` (db, storage, aiProviders, config)
+
+### Module H — Deployment ✅
+- [x] Multi-stage `Dockerfile` + `docker-entrypoint.sh` (migrate → start)
+- [x] `.dockerignore`
+- [x] Docs: `ENV_VARS.md`, `DEPLOYMENT.md`, `OPERATIONS.md`
+- [x] Docs updated: ARCHITECTURE, CHANGELOG, PROJECT_AUDIT, ROADMAP
+- [x] `.env.example` expanded
+- [x] Deliverables: modified-file summary, migration changes, new env vars, tech debt, deployment checklist
+
+## Phase 4: Community & Social
 - [ ] Email verification
 - [ ] Password reset flow
 - [ ] OAuth / social login (Google, GitHub)
@@ -97,17 +158,17 @@
 - [ ] Comments on wallpapers
 - [ ] User reputation / badges
 
-## Phase 4: Platform Maturity
+## Phase 5: Platform Maturity
 - [ ] Advanced analytics (time-on-page, user journeys)
 - [ ] Image CDN optimization
 - [ ] Payments / tipping for creators
-- [ ] API rate limiting (public endpoints)
+- [ ] Public API with dedicated rate limits
 - [ ] CI/CD pipelines (GitHub Actions)
-- [ ] Performance optimization (ISR tuning, caching)
+- [ ] Nonce-based CSP
 - [ ] Accessibility audit
 - [ ] PWA / offline support
 
-## Phase 5: Enterprise Scale
+## Phase 6: Enterprise Scale
 - [ ] Multi-region database replication
 - [ ] Read replicas for query offloading
 - [ ] Edge caching (CDN for static + API)

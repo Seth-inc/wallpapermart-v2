@@ -1,5 +1,33 @@
 # Changelog
 
+## Phase 3 — Production Infrastructure & Deployment
+
+### Added
+
+- **AI Provider Infrastructure (Module D)**: `AIProviderManager` provides priority-ordered failover across 5 providers (Stability AI, Replicate, fal.ai, Hugging Face, Together AI) with exponential backoff. Every attempt is audited to a new `ai_generation_logs` table (`success` / `error` / `fallback`). `MODEL_OVERRIDES` maps generic model names to provider-specific IDs — the single source of truth for provider names, serving, and health. New admin endpoints: `GET /api/admin/models` (provider status, `?deep=1` for live probes) and `GET /api/admin/ai/usage`. `getAvailableModels()` is now driven by `isConfigured()` instead of hardcoded maps.
+- **Versioned DB migrations (Module A)**: `drizzle-kit generate` now emits files into `drizzle/`. `0000_init.sql` is the baseline (full schema incl. new `ai_generation_logs` + `rate_limit_events` tables). New scripts: `db:generate`, `db:migrate`, `db:migrate:node` (`scripts/run-migrations.mjs` — plain-JS migrator for deploy-time runs). Indexes added on all high-traffic access paths. `src/lib/config.ts` performs fail-fast env validation at startup and via `/api/health`; `DATABASE_POOL_MAX` controls pool sizing.
+- **Cloud Storage — Cloudflare R2 (Module B)**: `R2Provider` (via `@aws-sdk/client-s3`, SigV4 + endpoint override) with `save` / `delete` / `getUrl` / `probe`. Storage switching is env-only (`STORAGE_PROVIDER=local|r2`). `scripts/backfill-storage-urls.mjs` rewrites stored URLs when switching providers.
+- **CDN Preparation (Module C)**: `output: "standalone"`; `next/image` remote patterns derived from `R2_PUBLIC_BASE_URL` (with `*.r2.dev` fallback); immutable `Cache-Control` on `/uploads/*`; `s-maxage` caching on `/api/categories` + `/api/collections`; `ResponsiveWallpaperImage` component for variant selection.
+- **Production Security (Module E)**: Hybrid rate limiter (in-memory sliding window + `rate_limit_events` DB backstop) applied to login, register, upload, download, like, admin writes, search, and seed. CSP + security headers (production only). `__Host-` cookie prefix in production. Optional CORS via `CORS_ALLOWED_ORIGINS`. `src/lib/validation.ts` (input sanitization, server-side caps, pagination clamps). `src/middleware.ts` sets `x-request-id` and handles CORS. Fixed raw `IN (...)` interpolation in `AnalyticsService.getTrending` (`inArray`) and JSON-LD `</script>` breakout in `SeoService`.
+- **Monitoring & Observability (Module G)**: JSON logger (`src/lib/monitoring/logger.ts`, `LOG_LEVEL`/`LOG_FORMAT`), `monitoring` facade with error reporting sweep across routes/services, `src/instrumentation.ts` (startup config validation + `onRequestError`), request timing on hot GET routes, and expanded `/api/health` (`db`, `storage`, `aiProviders`, `config`; 503 on hard failures; `?deep=1` live AI probes; `DEPLOYMENT_VERSION`/`COMMIT_SHA`).
+- **Performance (Module F)**: hashes computed once per upload with an indexed exact-hash branch and bounded recent perceptual scan (500); single-round-trip pagination via `count(*) OVER()` in wallpapers + moderation lists; homepage queries parallelized and moved to ISR (`revalidate = 300`); null-category guard in `getWallpaperBySlug`; daily retention cleanup (`analytics_events` > 180d, `search_logs` > 90d) as a scheduled queue job.
+- **Deployment (Module H)**: multi-stage `Dockerfile` (node:22-alpine, standalone bundle) + `docker-entrypoint.sh` (migrate → start) + `.dockerignore`; docs `ENV_VARS.md`, `DEPLOYMENT.md`, `OPERATIONS.md`; expanded `.env.example`.
+
+### Changed
+
+- **`src/lib/ai/`** restructured: `providers/` directory, `config.ts`, `manager.ts`, and a `providers.ts` facade so existing imports keep working. `SchedulerService` no longer implements its own provider fallback — failover lives in the manager.
+- **`src/lib/config.ts`** validates env at startup instead of failing at import time; `getConfig()` returns a typed frozen snapshot.
+- **Homepage** switched from `force-dynamic` to ISR (`revalidate = 300`).
+- **Database schema** grew from 11 to 13 tables (baseline migration covers all current tables).
+- **`src/db/index.ts`** honors `DATABASE_POOL_MAX`.
+
+### Security
+
+- CSP applied in production (`script-src 'unsafe-inline'` tradeoff documented in OPERATIONS.md).
+- Hybrid rate limiting replaces download-only limiting.
+- JSON-LD output escapes `<`, `>`, `&` (fixes `</script>` breakout).
+- `__Host-` cookie prefix in production (invalidates pre-existing sessions, pre-prod acceptable).
+
 ## Phase 2 — Production Operations & Content Pipeline
 
 ### Added

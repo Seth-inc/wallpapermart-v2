@@ -1,0 +1,6 @@
+# Normalize line endings: LF everywhere in the repo, and force LF for
+# shell scripts (CRLF breaks /bin/sh in the Docker image on Linux).
+* text=auto
+*.sh text eol=lf
+Dockerfile text eol=lf
+docker-entrypoint.sh text eol=lf
