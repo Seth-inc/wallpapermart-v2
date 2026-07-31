@@ -1,9 +1,15 @@
 /**
  * Hand-rolled structured logger.
  *
- * JSON-lines to stdout (info/debug) and stderr (warn/error) by default.
+ * JSON-lines to stdout (debug/info/warn) and stderr (error) by default.
  * `LOG_LEVEL` filters by severity; `LOG_FORMAT=pretty` switches to a
  * human-readable line for local development.
+ *
+ * Writes go through `console` (not `process.stdout`/`process.stderr`) because
+ * this module is reachable from `instrumentation.onRequestError`, which runs in
+ * the Edge runtime for edge requests — Node's process streams do not exist
+ * there, and their presence also trips Next's Edge bundler. In Node,
+ * `console.log`/`console.error` write to the same stdout/stderr sinks.
  *
  * This is intentionally NOT pino — the interface is the seam. If a real
  * logging library is needed later, only this file changes.
@@ -56,6 +62,13 @@ class JsonLogger implements Logger {
     return new JsonLogger({ ...this.baseContext, ...context });
   }
 
+  private format(entry: Record<string, unknown>): string {
+    if (!this.pretty) return JSON.stringify(entry);
+    const { time, level: lvl, message: msg, ...rest } = entry;
+    const extra = Object.keys(rest).length ? ` ${JSON.stringify(rest)}` : "";
+    return `${time} ${String(lvl).toUpperCase().padEnd(5)} ${msg}${extra}`;
+  }
+
   private write(level: LogLevel, message: string, context?: LogContext): void {
     if (LEVEL_ORDER[level] < LEVEL_ORDER[this.level]) return;
 
@@ -67,13 +80,14 @@ class JsonLogger implements Logger {
       ...context,
     };
 
-    const stream = level === "error" ? process.stderr : process.stdout;
-    if (this.pretty) {
-      const { time, level: lvl, message: msg, ...rest } = entry as Record<string, unknown>;
-      const extra = Object.keys(rest).length ? ` ${JSON.stringify(rest)}` : "";
-      stream.write(`${time} ${String(lvl).toUpperCase().padEnd(5)} ${msg}${extra}\n`);
+    const line = this.format(entry);
+    // The "%s" placeholder forces Node to treat `line` as a plain argument, so
+    // a message that itself contains "%s" (a stack trace, user text, ...) can
+    // never be re-interpreted as a format string.
+    if (level === "error") {
+      console.error("%s", line);
     } else {
-      stream.write(`${JSON.stringify(entry)}\n`);
+      console.log("%s", line);
     }
   }
 

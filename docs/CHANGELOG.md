@@ -1,5 +1,41 @@
 # Changelog
 
+## Phase 4 — Product Completion & Launch Readiness
+
+### Added
+
+- **Complete user flows (Modules A/C/D/E)**: real-time notifications (read/unread polling, mark-all-read), collections CRUD with public/private toggle + reorder + share, downloads with resolution/format selector + history page, profiles with avatar/cover upload + favorites/collections tabs, settings rework (email change, password change, account deletion). All mock/placeholder UI replaced with real data.
+- **Admin Dashboard (Module B)**: user management (search, role/status, ban/delete), wallpaper metadata/prompt editing, real stats + AI generation + scheduler controls. Fictional sections removed.
+- **Search & Discovery (Module F)**: advanced filters — color, orientation, aspect ratio, minimum resolution, AI-only, creator — on explore and search pages.
+- **UX polish (Module G)**: toast notifications, error/not-found pages, skeleton loaders, accessibility (aria labels, `/` search shortcut, ESC handling), image lazy-loading, `ConfirmDialog` for destructive actions.
+- **Content pipeline (Module H)**: admin bulk import (`POST /api/admin/import`, multi-file, shared category/tags, optional direct approve) and batch metadata/tag/category editing (`POST /api/admin/wallpapers` action `metadata`). Both reuse the existing upload/moderation pipelines.
+- **Next 16 Proxy (Module J)**: `src/proxy.ts` replaces the deprecated `middleware.ts` convention (`x-request-id` tagging + optional CORS, unchanged behavior).
+
+### Changed
+
+- **Notifications**: real DB-backed flow (likes, collections, comments on your uploads) replacing the old system.
+- **Profiles**: `/profile/[username]` with real stats/tabs; avatar/cover served through the storage provider.
+- **Settings**: `displayName`/`bio`, email + password change with re-authentication, account deletion with password confirmation.
+- **`src/lib/monitoring/logger.ts`**: log writes moved from `process.stdout`/`process.stderr` to Edge-safe `console` (`%s`-guarded), so the Edge runtime no longer flags it.
+
+### Fixed
+
+- Auth redirect loop after registration/login (sessions now set before client-side redirect).
+- `ConfirmDialog` was exported as a named export but imported as default in two pages (typecheck failure in Module G).
+- Stale `DownloadModal` `<img>` audit entry — the component already used `next/image`.
+
+### Removed
+
+- Unused dependencies: `dotenv`, `uuid`, `@types/uuid`, `@types/bcryptjs` (all code uses `crypto.randomUUID()`; `uuid` and `bcryptjs` ship their own types).
+- Deprecated `src/middleware.ts` (superseded by `src/proxy.ts`).
+- Both remaining build warnings: Edge-unsafe `process.*` in the logger, and the deprecated middleware file convention.
+
+### Validation
+
+- `npm run lint` ✅ · `npm run typecheck` ✅ · `npm run build` ✅ (0 errors, 0 warnings)
+- Full-flow audit of every user/admin route (Module I): no wiring bugs found.
+- Known remaining issues: raw `<img>` for the data-URL preview on `upload/page.tsx` (eslint-suppressed, intentional).
+
 ## Phase 3 — Production Infrastructure & Deployment
 
 ### Added

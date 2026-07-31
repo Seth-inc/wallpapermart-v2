@@ -1,5 +1,5 @@
 /**
- * Edge middleware.
+ * Edge proxy (Next 16 renamed the `middleware` file convention to `proxy`).
  *
  * 1. Tags every /api/* request with an `x-request-id` (honoring one supplied
  *    by an upstream proxy) and mirrors it onto the response so client-side
@@ -24,7 +24,7 @@ function allowedOrigin(origin: string | null): string | null {
   return CORS_ALLOWED_ORIGINS.includes(origin) ? origin : null;
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const requestId = request.headers.get("x-request-id") ?? crypto.randomUUID();
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-request-id", requestId);

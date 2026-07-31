@@ -4,7 +4,7 @@
 
 WallpaperMart is a free, AI-powered wallpaper platform built with Next.js 16 (App Router), PostgreSQL (via Drizzle ORM), and Tailwind CSS 4. The application allows users to browse, search, download, and upload wallpapers.
 
-Phases 0–3 are complete. The marketplace operates as a self-operating content system (scheduled AI generation, moderation, analytics, SEO) on production-ready infrastructure (versioned migrations, cloud storage, hybrid rate limiting, monitoring, Docker/Vercel deployment).
+Phases 0–4 are complete. The marketplace operates as a self-operating content system (scheduled AI generation, moderation, analytics, SEO) on production-ready infrastructure (versioned migrations, cloud storage, hybrid rate limiting, monitoring, Docker/Vercel deployment), with every user and admin flow finished (auth, upload/download, favorites, collections, profiles, settings, search/filters, notifications, admin dashboard, content import).
 
 ## Tech Stack
 
@@ -78,7 +78,7 @@ All high-traffic access paths are indexed; the migration baseline (`drizzle/0000
 
 ## Observability
 
-- JSON logs (`LOG_LEVEL` / `LOG_FORMAT`), `x-request-id` propagated from middleware
+- JSON logs (`LOG_LEVEL` / `LOG_FORMAT`), `x-request-id` propagated from proxy
 - `monitoring.reportError` facade (console today, Sentry-ready)
 - `GET /api/health` — db, storage, aiProviders (config-based; `?deep=1` live probes), config; 503 on hard failures
 - `ai_generation_logs` — full provider usage/audit trail
@@ -96,10 +96,14 @@ All high-traffic access paths are indexed; the migration baseline (`drizzle/0000
 
 ### Known Pre-existing Issues
 
-- `src/app/upload/page.tsx:186` — uses `<img>` instead of `next/image` for a data-URL preview (data URLs can't be optimized; eslint-suppressed, intentional)
-- `src/components/DownloadModal.tsx:87` — uses `<img>` instead of `next/image` (lint warning)
-- `src/lib/monitoring/logger.ts` — `process.stdout/stderr` flagged as Edge-unsafe by Turbopack (Node-only usage, harmless)
-- `src/middleware.ts` — deprecated `middleware` convention; Next 16 prefers `proxy` (migration deferred)
+- `src/app/upload/page.tsx` — uses `<img>` instead of `next/image` for a data-URL preview (data URLs can't be optimized; eslint-suppressed, intentional)
+
+### Resolved in Phase 4 (Module J)
+
+- `src/middleware.ts` — deprecated `middleware` convention migrated to `src/proxy.ts` (Next 16 `proxy` export). Zero build warnings.
+- `src/lib/monitoring/logger.ts` — replaced `process.stdout/stderr` writes with Edge-safe `console` writes; Turbopack no longer flags it.
+- `DownloadModal.tsx` raw `<img>` — already migrated to `next/image`; stale audit entry removed.
+- Removed unused dependencies: `dotenv`, `uuid`, `@types/uuid`, `@types/bcryptjs`.
 
 ### Deferred / Future Work
 

@@ -98,7 +98,7 @@ src/
 │   ├── visitor.ts               # Anonymous visitor ID cookie
 │   └── seed-data.ts             # Default categories
 ├── instrumentation.ts           # register() config validation, onRequestError
-└── middleware.ts                # x-request-id, optional CORS (Edge)
+└── proxy.ts                     # x-request-id, optional CORS (Edge, Next 16)
 ```
 
 Supporting files: `drizzle/` (versioned migrations), `scripts/` (migration runner, storage backfill), `Dockerfile`, `docker-entrypoint.sh`.
@@ -215,7 +215,7 @@ Request → GenerationService → AIProviderManager.generate()
 
 ## Observability
 
-- JSON logs with `LOG_LEVEL` / `LOG_FORMAT`, `x-request-id` propagated from middleware
+- JSON logs with `LOG_LEVEL` / `LOG_FORMAT`, `x-request-id` propagated from proxy
 - `monitoring.reportError` facade (console today, Sentry-ready)
 - `GET /api/health` — db, storage, aiProviders (config-based, `?deep=1` for live probes), config; 503 on hard failures
 - `ai_generation_logs` — full provider usage/audit trail

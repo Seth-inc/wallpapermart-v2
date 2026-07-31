@@ -33,7 +33,7 @@ The endpoint returns `200` for `ok`/`degraded` and `503` only when a hard depend
 
 ## Logging
 
-JSON lines to stdout by default (`LOG_FORMAT=json`, `LOG_LEVEL=info`). Every request carries an `x-request-id` (set by middleware) surfaced in logs and in `/api/health`. Hot GET routes log their duration via the `after()` hook.
+JSON lines to stdout by default (`LOG_FORMAT=json`, `LOG_LEVEL=info`). Every request carries an `x-request-id` (set by the Edge proxy) surfaced in logs and in `/api/health`. Hot GET routes log their duration via the `after()` hook.
 
 Unhandled route errors flow through the monitoring facade (`src/lib/monitoring`). `ERROR_REPORTER=console` today; the facade is the Sentry hook point — implementing a `SentryErrorReporter` and switching the env var requires no other changes.
 
@@ -68,7 +68,4 @@ It rewrites `image_url`, `preview_url`, `mobile_url`, `desktop_url`, and `thumbn
 
 ## Known pre-existing warnings
 
-- `src/lib/monitoring/logger.ts` references `process.stdout/stderr` — flagged by Turbopack as an Edge Runtime API (used only in Node context). Harmless, logged at build.
-- `middleware.ts` uses the deprecated `middleware` file convention (Next 16 prefers `proxy`). Currently working; migration is future work.
 - `src/app/upload/page.tsx` uses a raw `<img>` for the data-URL preview (data URLs can't be optimized) — eslint-suppressed, intentional.
-- `DownloadModal.tsx` uses a raw `<img>` (pre-existing lint warning).
