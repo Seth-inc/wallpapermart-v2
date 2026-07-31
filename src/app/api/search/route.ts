@@ -22,6 +22,14 @@ async function searchHandler(req: NextRequest) {
     const page = parsePositiveInt(searchParams.get("page"), 1, 1000);
     const limit = 24;
 
+    // Discovery filters (Module F) — supplement the query.
+    const color = searchParams.get("color");
+    const orientation = searchParams.get("orientation");
+    const aspect = searchParams.get("aspect");
+    const minWidthParam = searchParams.get("minWidth");
+    const creator = searchParams.get("creator");
+    const aiOnly = searchParams.get("ai");
+
     if (!q) {
       return NextResponse.json({ wallpapers: [], total: 0 });
     }
@@ -31,6 +39,12 @@ async function searchHandler(req: NextRequest) {
       page,
       limit,
       sort: "popular",
+      color,
+      orientation,
+      aspect,
+      minWidth: minWidthParam ? parseInt(minWidthParam) : null,
+      creator,
+      aiOnly,
     });
 
     // Log the search query with actual result count

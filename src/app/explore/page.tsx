@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import AppLayout from "@/components/AppLayout";
 import WallpaperGrid from "@/components/WallpaperGrid";
+import { FilterPanel, EMPTY_FILTERS, type FilterState } from "@/components/FilterPanel";
 import { Filter, SlidersHorizontal, Loader2, Compass, ChevronLeft, ChevronRight } from "lucide-react";
 
 interface Wallpaper {
@@ -48,9 +49,15 @@ export default function ExplorePage() {
   const [loading, setLoading] = useState(true);
   const [sort, setSort] = useState("latest");
   const [category, setCategory] = useState("All");
+  const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
+
+  const updateFilters = (patch: Partial<FilterState>) => {
+    setFilters((f) => ({ ...f, ...patch }));
+    setPage(1);
+  };
 
   useEffect(() => {
     const fetchWallpapers = async () => {
@@ -58,6 +65,11 @@ export default function ExplorePage() {
       try {
         const params = new URLSearchParams({ sort, page: page.toString(), limit: "24" });
         if (category !== "All") params.set("category", category);
+        if (filters.orientation) params.set("orientation", filters.orientation);
+        if (filters.aspect) params.set("aspect", filters.aspect);
+        if (filters.resolution) params.set("minWidth", filters.resolution);
+        if (filters.color) params.set("color", filters.color);
+        if (filters.aiOnly) params.set("ai", "true");
 
         const res = await fetch(`/api/wallpapers?${params}`);
         const data = await res.json();
@@ -70,7 +82,7 @@ export default function ExplorePage() {
       setLoading(false);
     };
     fetchWallpapers();
-  }, [sort, category, page]);
+  }, [sort, category, page, filters]);
 
   return (
     <AppLayout>
@@ -111,20 +123,23 @@ export default function ExplorePage() {
             ))}
           </div>
 
-          {/* Sort */}
+          {/* Sort + Filters */}
           <div className="flex items-center gap-3 shrink-0">
-            <SlidersHorizontal size={14} className="text-slate-500" />
-            <select
-              value={sort}
-              onChange={(e) => { setSort(e.target.value); setPage(1); }}
-              className="bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-300 focus:outline-none focus:border-neon-blue/30 cursor-pointer"
-            >
-              {SORT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value} className="bg-dark-900">
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal size={14} className="text-slate-500" />
+              <select
+                value={sort}
+                onChange={(e) => { setSort(e.target.value); setPage(1); }}
+                className="bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-300 focus:outline-none focus:border-neon-blue/30 cursor-pointer"
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value} className="bg-dark-900">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <FilterPanel filters={filters} onChange={updateFilters} />
           </div>
         </div>
 

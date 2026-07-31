@@ -24,6 +24,11 @@ export async function GET(req: NextRequest) {
     const featured = searchParams.get("featured");
     const aiOnly = searchParams.get("ai");
     const creatorIdParam = searchParams.get("creatorId");
+    const color = searchParams.get("color");
+    const orientation = searchParams.get("orientation");
+    const aspect = searchParams.get("aspect");
+    const minWidthParam = searchParams.get("minWidth");
+    const creator = searchParams.get("creator");
 
     const result = await wallpaperService.getWallpapers({
       page,
@@ -34,6 +39,11 @@ export async function GET(req: NextRequest) {
       featured,
       aiOnly,
       creatorId: creatorIdParam ? parseInt(creatorIdParam) : null,
+      color,
+      orientation,
+      aspect,
+      minWidth: minWidthParam ? parseInt(minWidthParam) : null,
+      creator,
     });
 
     timing.success();

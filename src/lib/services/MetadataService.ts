@@ -62,10 +62,12 @@ export class MetadataService {
       const g = pixels[i + 1];
       const b = pixels[i + 2];
 
-      // Quantize: round each channel to nearest 32 for grouping
-      const qr = Math.round(r / 32) * 32;
-      const qg = Math.round(g / 32) * 32;
-      const qb = Math.round(b / 32) * 32;
+      // Quantize: round each channel to nearest 32 for grouping. Clamp to 255
+      // so the resulting hex never overflows ("256" would produce a broken
+      // 9-char "#100…" string for bright pixels).
+      const qr = Math.min(255, Math.round(r / 32) * 32);
+      const qg = Math.min(255, Math.round(g / 32) * 32);
+      const qb = Math.min(255, Math.round(b / 32) * 32);
       const key = `${qr},${qg},${qb}`;
 
       colorMap.set(key, (colorMap.get(key) ?? 0) + 1);

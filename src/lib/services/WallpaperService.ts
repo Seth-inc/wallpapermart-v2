@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { wallpapers, searchLogs } from "@/db/schema";
-import { desc, eq, ilike, or, sql, asc, and, getTableColumns } from "drizzle-orm";
+import { desc, eq, ilike, or, sql, asc, and, gte, getTableColumns } from "drizzle-orm";
 import { analyticsService } from "@/lib/services/AnalyticsService";
 
 type WallpaperStatus = "pending" | "approved" | "rejected" | "archived" | "deleted";
@@ -15,6 +15,48 @@ export interface WallpaperFilters {
   aiOnly?: string | null;
   status?: WallpaperStatus;
   creatorId?: number | null;
+  /** Module F — discovery filters */
+  color?: string | null; // hex "#rrggbb" — matches dominant colors
+  orientation?: string | null; // portrait | landscape | square
+  aspect?: string | null; // 16:9 | 9:16 | 4:3 | 3:4 | square | ultrawide
+  minWidth?: number | null; // resolution: originalWidth >= minWidth
+  creator?: string | null; // creator name (ILIKE)
+}
+
+/** Aspect-ratio buckets as [min, max] width/height ratio ranges. */
+const ASPECT_BUCKETS: Record<string, { min: number; max: number }> = {
+  "16:9": { min: 1.6, max: 2.0 },
+  "9:16": { min: 0.5, max: 0.63 },
+  "4:3": { min: 1.3, max: 1.5 },
+  "3:4": { min: 0.65, max: 0.8 },
+  square: { min: 0.9, max: 1.1 },
+  ultrawide: { min: 2.0, max: 100 },
+};
+
+/**
+ * Expand a hex color into the set of quantized hexes that match it.
+ * MetadataService quantizes each channel to the nearest multiple of 32, so
+ * this covers the target and its 8 neighboring buckets (±32 per channel),
+ * making the match tolerant of near-colors. Returns [] for malformed input.
+ */
+function colorMatchHexes(hex: string): string[] {
+  const match = /^#?([0-9a-fA-F]{6})$/.exec(hex.trim());
+  if (!match) return [];
+  const value = parseInt(match[1], 16);
+  const r = (value >> 16) & 0xff;
+  const g = (value >> 8) & 0xff;
+  const b = value & 0xff;
+  const quant = (n: number) => Math.min(255, Math.max(0, Math.round(n / 32) * 32));
+  const out = new Set<string>();
+  for (const dr of [-32, 0, 32])
+    for (const dg of [-32, 0, 32])
+      for (const db of [-32, 0, 32]) {
+        const qr = quant(r + dr);
+        const qg = quant(g + dg);
+        const qb = quant(b + db);
+        out.add(`#${qr.toString(16).padStart(2, "0")}${qg.toString(16).padStart(2, "0")}${qb.toString(16).padStart(2, "0")}`);
+      }
+  return [...out];
 }
 
 export interface PaginatedResult<T> {
@@ -54,6 +96,11 @@ export class WallpaperService {
       aiOnly,
       status = "approved",
       creatorId,
+      color,
+      orientation,
+      aspect,
+      minWidth,
+      creator,
     } = filters;
 
     // Clamp pagination: page >= 1, 1 <= limit <= 100.
@@ -89,6 +136,42 @@ export class WallpaperService {
 
     if (creatorId) {
       conditions.push(eq(wallpapers.creatorId, creatorId));
+    }
+
+    // Module F — discovery filters.
+    if (color) {
+      const hexes = colorMatchHexes(color);
+      if (hexes.length > 0) {
+        const colorMatch = or(
+          ...hexes.map((h) => sql`${wallpapers.dominantColors} @> ${JSON.stringify([h])}::jsonb`),
+        );
+        if (colorMatch) conditions.push(colorMatch);
+      }
+    }
+
+    if (orientation === "portrait") {
+      conditions.push(sql`${wallpapers.originalHeight} > ${wallpapers.originalWidth}`);
+    } else if (orientation === "landscape") {
+      conditions.push(sql`${wallpapers.originalWidth} > ${wallpapers.originalHeight}`);
+    } else if (orientation === "square") {
+      conditions.push(sql`${wallpapers.originalWidth} = ${wallpapers.originalHeight}`);
+    }
+
+    if (aspect) {
+      const bucket = ASPECT_BUCKETS[aspect];
+      if (bucket) {
+        conditions.push(
+          sql`(${wallpapers.originalWidth}::float / NULLIF(${wallpapers.originalHeight}, 0)) BETWEEN ${bucket.min} AND ${bucket.max}`,
+        );
+      }
+    }
+
+    if (minWidth && minWidth > 0) {
+      conditions.push(gte(wallpapers.originalWidth, minWidth));
+    }
+
+    if (creator) {
+      conditions.push(ilike(wallpapers.creatorName, `%${creator}%`));
     }
 
     const where = and(...conditions) ?? sql`true`;
