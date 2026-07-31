@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import AppLayout from "@/components/AppLayout";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useAuth } from "@/components/AuthProvider";
 import { Bookmark, Plus, Globe, Lock, Trash2, X } from "lucide-react";
 
@@ -30,6 +31,10 @@ export default function SavedPage() {
   const [isPublic, setIsPublic] = useState(true);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ collection: Collection | null; busy: boolean }>({
+    collection: null,
+    busy: false,
+  });
 
   useEffect(() => {
     if (!loading && !user) router.push("/login");
@@ -97,8 +102,14 @@ export default function SavedPage() {
     setCreating(false);
   };
 
-  const handleDelete = async (collection: Collection) => {
-    if (!window.confirm(`Delete "${collection.name}" and all its saved wallpapers?`)) return;
+  const handleDelete = (collection: Collection) => {
+    setConfirmDelete({ collection, busy: false });
+  };
+
+  const doDelete = async () => {
+    const { collection } = confirmDelete;
+    if (!collection || confirmDelete.busy) return;
+    setConfirmDelete({ collection, busy: true });
     try {
       const res = await fetch(`/api/collections/${collection.id}`, {
         method: "DELETE",
@@ -106,10 +117,13 @@ export default function SavedPage() {
       });
       if (res.ok) {
         setCollections((prev) => prev.filter((c) => c.id !== collection.id));
+        setConfirmDelete({ collection: null, busy: false });
+        return;
       }
     } catch {
       // ignore
     }
+    setConfirmDelete({ collection, busy: false });
   };
 
   if (loading || !user) {
@@ -235,6 +249,20 @@ export default function SavedPage() {
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmDelete.collection !== null}
+        title="Delete collection?"
+        message={
+          confirmDelete.collection
+            ? `Delete "${confirmDelete.collection.name}" and all its saved wallpapers? This cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete"
+        danger
+        busy={confirmDelete.busy}
+        onConfirm={doDelete}
+        onCancel={() => setConfirmDelete({ collection: null, busy: false })}
+      />
     </AppLayout>
   );
 }

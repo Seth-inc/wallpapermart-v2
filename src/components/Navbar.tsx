@@ -49,10 +49,22 @@ export default function Navbar() {
     return () => { cancelled = true; };
   }, [user, pathname]);
 
-  // ESC to close search
+  // ESC closes search; "/" opens it (unless the user is typing in a field)
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSearchOpen(false);
+      if (e.key === "Escape") {
+        setSearchOpen(false);
+        return;
+      }
+      if (e.key === "/") {
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) {
+          return;
+        }
+        e.preventDefault();
+        setSearchOpen(true);
+      }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
@@ -114,7 +126,7 @@ export default function Navbar() {
             </div>
 
             <div className="flex items-center gap-2">
-              <button onClick={() => setSearchOpen(true)} className="p-2.5 rounded-xl hover:bg-white/5 transition-colors text-slate-300 hover:text-white">
+              <button onClick={() => setSearchOpen(true)} className="p-2.5 rounded-xl hover:bg-white/5 transition-colors text-slate-300 hover:text-white" aria-label="Open search">
                 <Search size={20} />
               </button>
 
@@ -203,7 +215,7 @@ export default function Navbar() {
                 </>
               )}
 
-              <button onClick={() => setMenuOpen(!menuOpen)} className="lg:hidden p-2.5 rounded-xl hover:bg-white/5 transition-colors text-slate-300">
+              <button onClick={() => setMenuOpen(!menuOpen)} className="lg:hidden p-2.5 rounded-xl hover:bg-white/5 transition-colors text-slate-300" aria-label={menuOpen ? "Close menu" : "Open menu"} aria-expanded={menuOpen}>
                 {menuOpen ? <X size={20} /> : <Menu size={20} />}
               </button>
             </div>

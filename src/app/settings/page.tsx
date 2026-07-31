@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import AppLayout from "@/components/AppLayout";
 import { useAuth } from "@/components/AuthProvider";
+import { useToast } from "@/components/Toast";
 import {
   Settings,
   User,
@@ -30,6 +31,7 @@ const settingsSections = [
 
 export default function SettingsPage() {
   const { user, loading: authLoading, logout, refreshUser } = useAuth();
+  const { toast } = useToast();
   const [activeSection, setActiveSection] = useState("profile");
   const router = useRouter();
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -207,10 +209,10 @@ export default function SettingsPage() {
         return;
       }
       const data = await res.json().catch(() => ({}));
-      alert(data.error || "Failed to delete account");
+      toast("error", data.error || "Failed to delete account");
       setDeleteBusy(false);
     } catch {
-      alert("Connection error. Please try again.");
+      toast("error", "Connection error. Please try again.");
       setDeleteBusy(false);
     }
   };

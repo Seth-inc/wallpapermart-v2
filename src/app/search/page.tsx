@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import WallpaperGrid from "@/components/WallpaperGrid";
+import WallpaperGridSkeleton from "@/components/WallpaperGridSkeleton";
 import { FilterPanel, EMPTY_FILTERS, type FilterState } from "@/components/FilterPanel";
 import { Search } from "lucide-react";
 
@@ -82,11 +83,7 @@ function SearchContent() {
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="bg-dark-800 rounded-xl animate-pulse" style={{ height: `${200 + ((i * 37) % 150)}px` }} />
-          ))}
-        </div>
+        <WallpaperGridSkeleton count={8} />
       ) : (
         <WallpaperGrid wallpapers={wallpapers} />
       )}

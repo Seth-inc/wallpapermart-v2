@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import WallpaperGrid from "@/components/WallpaperGrid";
 import {
   ArrowLeft,
@@ -61,6 +62,8 @@ export default function CollectionPage({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     params.then((p) => setSlug(p.slug));
@@ -166,18 +169,27 @@ export default function CollectionPage({
     setSaving(false);
   };
 
-  const deleteCollection = async () => {
+  const deleteCollection = () => {
     if (!collection) return;
-    if (!window.confirm(`Delete "${collection.name}" and all its saved wallpapers?`)) return;
+    setConfirmDelete(true);
+  };
+
+  const doDeleteCollection = async () => {
+    if (!collection || deleting) return;
+    setDeleting(true);
     try {
       const res = await fetch(`/api/collections/${collection.id}`, {
         method: "DELETE",
         credentials: "include",
       });
-      if (res.ok) router.push("/collections");
+      if (res.ok) {
+        router.push("/collections");
+        return;
+      }
     } catch {
       // ignore
     }
+    setDeleting(false);
   };
 
   const removeWallpaper = async (wallpaperId: number) => {
@@ -415,6 +427,23 @@ export default function CollectionPage({
         )}
       </div>
       <Footer />
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete collection?"
+        message={
+          collection
+            ? `Delete "${collection.name}" and all its saved wallpapers? This cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete"
+        danger
+        busy={deleting}
+        onConfirm={doDeleteCollection}
+        onCancel={() => {
+          setConfirmDelete(false);
+          setDeleting(false);
+        }}
+      />
     </div>
   );
 }
