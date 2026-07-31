@@ -11,6 +11,7 @@ export default function Navbar() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const { user, loading, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
@@ -32,6 +33,20 @@ export default function Navbar() {
     setSearchOpen(false);
     setUserMenuOpen(false);
   }, [pathname]);
+
+  // Refresh the unread notification badge on mount and after navigation.
+  // The endpoint returns unread: 0 for unauthenticated requests, so this
+  // also clears the badge after logout.
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/notifications/unread", { credentials: "include" })
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled) setUnreadNotifications(Number(data.unread) || 0);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [user, pathname]);
 
   // ESC to close search
   useEffect(() => {
@@ -107,9 +122,13 @@ export default function Navbar() {
                   {user ? (
                     <>
                       {/* Notifications */}
-                      <Link href="/notifications" className="p-2.5 rounded-xl hover:bg-white/5 transition-colors text-slate-300 hover:text-white relative">
+                      <Link href="/notifications" className="p-2.5 rounded-xl hover:bg-white/5 transition-colors text-slate-300 hover:text-white relative" aria-label={`Notifications${unreadNotifications > 0 ? ` (${unreadNotifications} unread)` : ""}`}>
                         <Bell size={20} />
-                        <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500" />
+                        {unreadNotifications > 0 && (
+                          <span className="absolute top-1.5 right-1.5 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center">
+                            {unreadNotifications > 9 ? "9+" : unreadNotifications}
+                          </span>
+                        )}
                       </Link>
 
                       <div className="relative" ref={userMenuRef}>
@@ -134,7 +153,9 @@ export default function Navbar() {
                               </Link>
                               <Link href="/notifications" className="flex items-center gap-3 px-5 py-3 text-sm text-slate-300 hover:bg-white/5 transition-colors">
                                 <Bell size={16} /> Notifications
-                                <span className="ml-auto px-1.5 py-0.5 rounded-full bg-red-500 text-[10px] text-white">3</span>
+                                {unreadNotifications > 0 && (
+                                  <span className="ml-auto px-1.5 py-0.5 rounded-full bg-red-500 text-[10px] text-white">{unreadNotifications}</span>
+                                )}
                               </Link>
                               {user.isAdmin && (
                                 <Link href="/admin" className="flex items-center gap-3 px-5 py-3 text-sm text-neon-blue hover:bg-white/5 transition-colors">

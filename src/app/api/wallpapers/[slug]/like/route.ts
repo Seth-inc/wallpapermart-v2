@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { getSession } from "@/lib/session";
 import { getVisitorId, getVisitorCookieConfig } from "@/lib/visitor";
 import { favoriteService } from "@/lib/services/FavoriteService";
+import { notificationService } from "@/lib/services/NotificationService";
 import { monitoring } from "@/lib/monitoring";
 import { withRateLimit } from "@/lib/rate-limit";
 
@@ -33,6 +34,13 @@ async function likeHandler(
     const result = await favoriteService.toggleLikeBySlug(slug, visitorId);
     if (!result) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+
+    // Notify the creator on a new like (not on unlike) — non-blocking
+    if (result.liked) {
+      notificationService
+        .notifyWallpaperLiked(slug, sessionId)
+        .catch(() => {});
     }
 
     const response = NextResponse.json(result);

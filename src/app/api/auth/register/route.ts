@@ -4,6 +4,7 @@ import { users } from "@/db/schema";
 import { eq, or } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { createSession } from "@/lib/session";
+import { notificationService } from "@/lib/services/NotificationService";
 import { monitoring } from "@/lib/monitoring";
 import { withRateLimit } from "@/lib/rate-limit";
 
@@ -46,6 +47,16 @@ async function registerHandler(req: NextRequest) {
     }).returning();
 
     const user = result[0];
+
+    // Welcome notification — non-blocking if it fails
+    notificationService
+      .create(user.id, {
+        type: "system",
+        title: "Welcome to WallpaperMart!",
+        message: "Thanks for joining. Start exploring amazing wallpapers.",
+        link: "/explore",
+      })
+      .catch(() => {});
 
     // Create signed session
     const sessionCookie = await createSession({

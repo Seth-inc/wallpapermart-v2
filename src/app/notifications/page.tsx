@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AppLayout from "@/components/AppLayout";
 import { useAuth } from "@/components/AuthProvider";
-import { Bell, Heart, Download, UserPlus, Award, Check, Trash2, Settings, Sparkles } from "lucide-react";
+import { Bell, Heart, Download, UserPlus, Award, Check, Trash2, Settings, Sparkles, Loader2 } from "lucide-react";
 
 interface Notification {
   id: number;
@@ -14,16 +14,8 @@ interface Notification {
   message: string;
   read: boolean;
   createdAt: string;
-  link?: string;
+  link?: string | null;
 }
-
-const MOCK_NOTIFICATIONS: Notification[] = [
-  { id: 1, type: "featured", title: "Your wallpaper was featured!", message: "Dynamic Abstract Brushstrokes is now featured on the homepage", read: false, createdAt: new Date(Date.now() - 1000 * 60 * 30).toISOString(), link: "/wallpaper/dynamic-abstract-brushstrokes" },
-  { id: 2, type: "like", title: "New likes on your wallpaper", message: "Ocean Gradient Flow received 12 new likes", read: false, createdAt: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(), link: "/wallpaper/ocean-gradient-flow" },
-  { id: 3, type: "follow", title: "New follower", message: "John Doe started following you", read: false, createdAt: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString() },
-  { id: 4, type: "download", title: "Download milestone reached!", message: "Your wallpapers have been downloaded 1,000 times", read: true, createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString() },
-  { id: 5, type: "system", title: "Welcome to WallpaperMart!", message: "Thanks for joining. Start exploring amazing wallpapers.", read: true, createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24 * 3).toISOString(), link: "/explore" },
-];
 
 const NotificationIcon = ({ type }: { type: Notification["type"] }) => {
   const icons = { like: <Heart size={18} className="text-red-400" />, download: <Download size={18} className="text-green-400" />, follow: <UserPlus size={18} className="text-blue-400" />, featured: <Award size={18} className="text-purple-400" />, system: <Sparkles size={18} className="text-neon-blue" /> };
@@ -33,23 +25,87 @@ const NotificationIcon = ({ type }: { type: Notification["type"] }) => {
 export default function NotificationsPage() {
   const { user, loading: authLoading } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const router = useRouter();
 
+  const fetchNotifications = useCallback(async () => {
+    try {
+      const res = await fetch("/api/notifications");
+      if (res.ok) {
+        const data = await res.json();
+        setNotifications(data.notifications || []);
+        setUnreadCount(data.unreadCount || 0);
+      }
+    } catch {
+      // ignore
+    }
+    setLoading(false);
+  }, []);
+
   useEffect(() => {
     if (!authLoading && !user) { router.push("/login"); return; }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (user) setNotifications(MOCK_NOTIFICATIONS);
+    if (!user) return;
+    let cancelled = false;
+    fetch("/api/notifications")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        setNotifications(data.notifications || []);
+        setUnreadCount(data.unreadCount || 0);
+      })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, [user, authLoading, router]);
 
-  if (authLoading || !user) return <AppLayout showFooter={false}><div className="flex items-center justify-center py-20"><div className="animate-spin w-8 h-8 border-2 border-neon-blue border-t-transparent rounded-full" /></div></AppLayout>;
+  const markAsRead = async (id: number) => {
+    // Optimistic update
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    setUnreadCount((c) => Math.max(0, c - 1));
+    try {
+      await fetch("/api/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+    } catch {
+      // Rollback on failure
+      fetchNotifications();
+    }
+  };
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
+  const markAllRead = async () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    setUnreadCount(0);
+    try {
+      await fetch("/api/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
+    } catch {
+      fetchNotifications();
+    }
+  };
+
+  const deleteN = async (id: number) => {
+    const target = notifications.find((n) => n.id === id);
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+    if (target && !target.read) setUnreadCount((c) => Math.max(0, c - 1));
+    try {
+      await fetch("/api/notifications", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+    } catch {
+      fetchNotifications();
+    }
+  };
+
+  const formatTime = (d: string) => {
+    const diff = new Date().getTime() - new Date(d).getTime();
+    const m = Math.floor(diff / 60000);
+    if (m < 1) return "just now";
+    if (m < 60) return `${m}m ago`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return `${h}h ago`;
+    return `${Math.floor(h / 24)}d ago`;
+  };
+
+  if (authLoading || !user) return <AppLayout showFooter={false}><div className="flex items-center justify-center py-20"><Loader2 size={32} className="animate-spin text-neon-blue" /></div></AppLayout>;
+
   const filtered = filter === "unread" ? notifications.filter((n) => !n.read) : notifications;
-  const markAllRead = () => setNotifications((p) => p.map((n) => ({ ...n, read: true })));
-  const markAsRead = (id: number) => setNotifications((p) => p.map((n) => (n.id === id ? { ...n, read: true } : n)));
-  const deleteN = (id: number) => setNotifications((p) => p.filter((n) => n.id !== id));
-  const formatTime = (d: string) => { const now = new Date(); const diff = now.getTime() - new Date(d).getTime(); const m = Math.floor(diff / 60000); if (m < 60) return `${m}m ago`; const h = Math.floor(m / 60); if (h < 24) return `${h}h ago`; return `${Math.floor(h / 24)}d ago`; };
 
   return (
     <AppLayout showFooter={false}>
@@ -77,10 +133,25 @@ export default function NotificationsPage() {
           ))}
         </div>
 
-        {filtered.length === 0 ? (
+        {loading ? (
+          <div className="space-y-2">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-4 p-4 rounded-2xl bg-dark-800 animate-pulse">
+                <div className="w-10 h-10 rounded-xl bg-dark-700" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-4 bg-dark-700 rounded w-1/3" />
+                  <div className="h-3 bg-dark-700 rounded w-2/3" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="text-center py-16">
             <div className="w-16 h-16 rounded-2xl bg-dark-800 flex items-center justify-center mx-auto mb-4"><Bell size={28} className="text-slate-600" /></div>
             <h3 className="text-lg font-semibold text-white mb-2">{filter === "unread" ? "You're all caught up!" : "No notifications"}</h3>
+            {filter === "all" && (
+              <p className="text-sm text-slate-500 max-w-md mx-auto">You&apos;ll be notified here when someone likes your wallpapers or when one of your uploads is featured.</p>
+            )}
           </div>
         ) : (
           <div className="space-y-2">
@@ -90,7 +161,7 @@ export default function NotificationsPage() {
                 <div className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center ${n.read ? "bg-white/5" : "bg-white/10"}`}><NotificationIcon type={n.type} /></div>
                 <div className="flex-1 min-w-0">
                   {n.link ? (
-                    <Link href={n.link} onClick={() => markAsRead(n.id)} className="block">
+                    <Link href={n.link} onClick={() => { if (!n.read) markAsRead(n.id); }} className="block">
                       <h4 className="text-sm font-medium text-white mb-0.5 hover:text-neon-blue transition">{n.title}</h4>
                       <p className="text-sm text-slate-400">{n.message}</p>
                     </Link>
@@ -100,8 +171,8 @@ export default function NotificationsPage() {
                   <p className="text-xs text-slate-600 mt-1">{formatTime(n.createdAt)}</p>
                 </div>
                 <div className="shrink-0 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
-                  {!n.read && <button onClick={() => markAsRead(n.id)} className="p-2 rounded-lg hover:bg-white/10 text-slate-500 hover:text-green-400 transition"><Check size={14} /></button>}
-                  <button onClick={() => deleteN(n.id)} className="p-2 rounded-lg hover:bg-white/10 text-slate-500 hover:text-red-400 transition"><Trash2 size={14} /></button>
+                  {!n.read && <button onClick={() => markAsRead(n.id)} aria-label="Mark as read" className="p-2 rounded-lg hover:bg-white/10 text-slate-500 hover:text-green-400 transition"><Check size={14} /></button>}
+                  <button onClick={() => deleteN(n.id)} aria-label="Delete notification" className="p-2 rounded-lg hover:bg-white/10 text-slate-500 hover:text-red-400 transition"><Trash2 size={14} /></button>
                 </div>
               </div>
             ))}

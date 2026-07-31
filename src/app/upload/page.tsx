@@ -35,6 +35,7 @@ export default function UploadPage() {
   const [tagInput, setTagInput] = useState("");
   const [isAi, setIsAi] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState<{ title: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
   const loading = authLoading;
@@ -65,7 +66,7 @@ export default function UploadPage() {
 
   const handleFile = (f: File) => {
     if (!f.type.startsWith("image/")) {
-      alert("Please upload an image file");
+      setError("Please upload an image file (PNG, JPG, or WebP)");
       return;
     }
     setFile(f);
@@ -127,7 +128,9 @@ export default function UploadPage() {
       }
 
       const wallpaper = await res.json();
-      router.push(`/wallpaper/${wallpaper.slug}`);
+      // Wallpapers are moderated before they appear publicly, so we show a
+      // confirmation screen instead of navigating to the (pending) detail page.
+      setSubmitted({ title: wallpaper.title || title });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed. Please try again.");
     }
@@ -139,6 +142,51 @@ export default function UploadPage() {
       <AppLayout showFooter={false}>
         <div className="max-w-3xl mx-auto px-4 py-8">
           <div className="animate-pulse h-8 bg-dark-800 rounded w-1/3" />
+        </div>
+      </AppLayout>
+    );
+  }
+
+  if (submitted) {
+    return (
+      <AppLayout showFooter={false}>
+        <div className="max-w-lg mx-auto px-4 py-16">
+          <div className="glass rounded-2xl p-8 text-center">
+            <div className="w-16 h-16 rounded-full bg-green-500/10 flex items-center justify-center mx-auto mb-6">
+              <Check size={32} className="text-green-400" />
+            </div>
+            <h1 className="text-2xl font-bold text-white mb-2">Upload Submitted!</h1>
+            <p className="text-slate-400 text-sm mb-2">
+              <span className="text-white font-medium">“{submitted.title}”</span> is now in our moderation queue.
+            </p>
+            <p className="text-slate-500 text-sm mb-8">
+              Every wallpaper is reviewed before publishing — typically within 24 hours. You&apos;ll be notified here when it goes live.
+            </p>
+            <div className="flex items-center justify-center gap-3">
+              <button
+                onClick={() => router.push("/explore")}
+                className="btn-primary px-6 py-3 rounded-xl text-white font-medium"
+              >
+                Explore Wallpapers
+              </button>
+              <button
+                onClick={() => {
+                  setSubmitted(null);
+                  setFile(null);
+                  setPreview(null);
+                  setTitle("");
+                  setDescription("");
+                  setCategory("");
+                  setTags([]);
+                  setTagInput("");
+                  setIsAi(false);
+                }}
+                className="px-6 py-3 rounded-xl bg-white/5 text-slate-300 hover:text-white hover:bg-white/10 transition font-medium"
+              >
+                Upload Another
+              </button>
+            </div>
+          </div>
         </div>
       </AppLayout>
     );
