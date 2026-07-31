@@ -28,6 +28,9 @@ export const RATE_LIMIT_RULES = {
   admin: { key: "admin", max: 30, windowSeconds: 60 },
   seed: { key: "seed", max: 5, windowSeconds: 60, dbOnly: true },
   search: { key: "search", max: 120, windowSeconds: 60, memoryOnly: true },
+  // Sensitive account operations (password/email change, account deletion)
+  // verify the current password, so throttle attempts like login.
+  sensitive: { key: "sensitive", max: 10, windowSeconds: 15 * 60 },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitRuleName = keyof typeof RATE_LIMIT_RULES;

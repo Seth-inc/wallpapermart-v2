@@ -1,51 +1,73 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import Image from "next/image";
 import AppLayout from "@/components/AppLayout";
 import { useAuth } from "@/components/AuthProvider";
 import {
   Settings,
   User,
-  Bell,
   Shield,
-  Palette,
-  Globe,
-  Lock,
-  Mail,
   Camera,
   Save,
   Loader2,
   Check,
-  ChevronRight,
   LogOut,
   Trash2,
+  Mail,
+  KeyRound,
+  ImageIcon,
+  Upload,
 } from "lucide-react";
 
+type ImageKind = "avatar" | "cover";
+
 const settingsSections = [
-  { id: "profile", label: "Edit Profile", icon: <User size={18} />, desc: "Update your profile information" },
-  { id: "account", label: "Account", icon: <Shield size={18} />, desc: "Manage your account settings" },
-  { id: "notifications", label: "Notifications", icon: <Bell size={18} />, desc: "Configure notification preferences" },
-  { id: "appearance", label: "Appearance", icon: <Palette size={18} />, desc: "Customize the look and feel" },
-  { id: "privacy", label: "Privacy", icon: <Lock size={18} />, desc: "Control your privacy settings" },
+  { id: "profile", label: "Edit Profile", icon: <User size={18} />, desc: "Photo, cover, and bio" },
+  { id: "account", label: "Account", icon: <Shield size={18} />, desc: "Email, password, and account deletion" },
 ];
 
 export default function SettingsPage() {
   const { user, loading: authLoading, logout, refreshUser } = useAuth();
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [activeSection, setActiveSection] = useState("profile");
   const router = useRouter();
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const coverInputRef = useRef<HTMLInputElement>(null);
 
   const [displayName, setDisplayName] = useState("");
   const [bio, setBio] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileSaved, setProfileSaved] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+
+  const [imageBusy, setImageBusy] = useState<ImageKind | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
+
   const [email, setEmail] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailMessage, setEmailMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordMessage, setPasswordMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+
   const loading = authLoading;
 
   useEffect(() => {
-    if (!authLoading && !user) { router.push("/login"); return; }
+    if (!authLoading && !user) {
+      router.push("/login");
+      return;
+    }
     if (user) {
+      // Sync the editable fields once the authenticated user arrives.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setDisplayName(user.displayName || "");
       setBio(user.bio || "");
@@ -53,23 +75,144 @@ export default function SettingsPage() {
     }
   }, [user, authLoading, router]);
 
-  const handleSave = async () => {
-    setSaving(true);
+  const handleSaveProfile = async () => {
+    setSavingProfile(true);
+    setProfileError(null);
     try {
       const res = await fetch("/api/auth/me", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ displayName, bio }),
       });
-      if (res.ok) {
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setProfileError(data.error || "Failed to save profile");
+      } else {
         await refreshUser();
-        setSaved(true);
-        setTimeout(() => setSaved(false), 2000);
+        setProfileSaved(true);
+        setTimeout(() => setProfileSaved(false), 2000);
       }
     } catch {
-      // ignore
+      setProfileError("Connection error. Please try again.");
     }
-    setSaving(false);
+    setSavingProfile(false);
+  };
+
+  const uploadImage = async (kind: ImageKind, file: File) => {
+    setImageBusy(kind);
+    setImageError(null);
+    try {
+      const form = new FormData();
+      form.append("kind", kind);
+      form.append("file", file);
+      const res = await fetch("/api/users/me/image", {
+        method: "POST",
+        body: form,
+        credentials: "include",
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setImageError(data.error || "Upload failed");
+      } else {
+        await refreshUser();
+      }
+    } catch {
+      setImageError("Connection error. Please try again.");
+    }
+    setImageBusy(null);
+  };
+
+  const removeImage = async (kind: ImageKind) => {
+    setImageBusy(kind);
+    setImageError(null);
+    try {
+      const res = await fetch(`/api/users/me/image?kind=${kind}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setImageError(data.error || "Failed to remove image");
+      } else {
+        await refreshUser();
+      }
+    } catch {
+      setImageError("Connection error. Please try again.");
+    }
+    setImageBusy(null);
+  };
+
+  const handleEmailChange = async () => {
+    setEmailBusy(true);
+    setEmailMessage(null);
+    try {
+      const res = await fetch("/api/auth/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword: emailPassword, newEmail: email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setEmailMessage({ ok: true, text: "Email address updated" });
+        setEmailPassword("");
+        await refreshUser();
+      } else {
+        setEmailMessage({ ok: false, text: data.error || "Failed to update email" });
+      }
+    } catch {
+      setEmailMessage({ ok: false, text: "Connection error. Please try again." });
+    }
+    setEmailBusy(false);
+  };
+
+  const handlePasswordChange = async () => {
+    if (newPassword !== confirmPassword) {
+      setPasswordMessage({ ok: false, text: "New passwords do not match" });
+      return;
+    }
+    setPasswordBusy(true);
+    setPasswordMessage(null);
+    try {
+      const res = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setPasswordMessage({ ok: true, text: "Password updated" });
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+      } else {
+        setPasswordMessage({ ok: false, text: data.error || "Failed to change password" });
+      }
+    } catch {
+      setPasswordMessage({ ok: false, text: "Connection error. Please try again." });
+    }
+    setPasswordBusy(false);
+  };
+
+  const handleDeleteAccount = async () => {
+    setDeleteBusy(true);
+    try {
+      const res = await fetch("/api/auth/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: deletePassword }),
+        credentials: "include",
+      });
+      if (res.ok) {
+        window.location.href = "/";
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      alert(data.error || "Failed to delete account");
+      setDeleteBusy(false);
+    } catch {
+      alert("Connection error. Please try again.");
+      setDeleteBusy(false);
+    }
   };
 
   const handleLogout = async () => {
@@ -103,6 +246,12 @@ export default function SettingsPage() {
             <p className="text-sm text-slate-500">Manage your account and preferences</p>
           </div>
         </div>
+
+        {imageError && (
+          <div className="mb-6 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/30 text-sm text-red-400">
+            {imageError}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           {/* Sidebar */}
@@ -145,25 +294,103 @@ export default function SettingsPage() {
                 <div className="space-y-6">
                   <div>
                     <h2 className="text-lg font-semibold text-white mb-1">Edit Profile</h2>
-                    <p className="text-sm text-slate-500">Update your profile information visible to others</p>
+                    <p className="text-sm text-slate-500">Your photo, cover, and bio — visible to everyone</p>
                   </div>
 
                   {/* Avatar */}
                   <div className="flex items-center gap-6">
                     <div className="relative">
                       <div className="w-24 h-24 rounded-2xl bg-gradient-to-br from-neon-blue to-neon-purple p-0.5">
-                        <div className="w-full h-full rounded-xl bg-dark-900 flex items-center justify-center text-3xl font-bold text-white">
-                          {(user?.displayName || user?.username || "U")[0].toUpperCase()}
+                        <div className="w-full h-full rounded-xl bg-dark-900 overflow-hidden flex items-center justify-center text-3xl font-bold text-white">
+                          {user?.avatar ? (
+                            <Image src={user.avatar} alt="Profile photo" width={96} height={96} className="w-full h-full object-cover" />
+                          ) : (
+                            (user?.displayName || user?.username || "U")[0].toUpperCase()
+                          )}
                         </div>
                       </div>
-                      <button className="absolute -bottom-2 -right-2 w-8 h-8 rounded-lg bg-neon-blue flex items-center justify-center text-white hover:bg-neon-blue/80 transition">
-                        <Camera size={14} />
-                      </button>
+                      {imageBusy === "avatar" && (
+                        <div className="absolute -bottom-2 -right-2 w-8 h-8 rounded-lg bg-neon-blue flex items-center justify-center text-white">
+                          <Loader2 size={14} className="animate-spin" />
+                        </div>
+                      )}
                     </div>
                     <div>
                       <p className="text-sm text-white font-medium mb-1">Profile Photo</p>
-                      <p className="text-xs text-slate-500 mb-2">JPG, PNG or GIF. Max 2MB.</p>
-                      <button className="text-xs text-neon-blue hover:underline">Remove photo</button>
+                      <p className="text-xs text-slate-500 mb-2">JPG, PNG or WebP. Max 5MB.</p>
+                      <div className="flex gap-3">
+                        <button
+                          onClick={() => avatarInputRef.current?.click()}
+                          disabled={imageBusy === "avatar"}
+                          className="inline-flex items-center gap-1.5 text-xs text-neon-blue hover:underline disabled:opacity-50"
+                        >
+                          <Camera size={13} /> Change photo
+                        </button>
+                        {user?.avatar && (
+                          <button
+                            onClick={() => removeImage("avatar")}
+                            disabled={imageBusy === "avatar"}
+                            className="text-xs text-slate-400 hover:text-red-400 hover:underline disabled:opacity-50"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        ref={avatarInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) uploadImage("avatar", file);
+                          e.target.value = "";
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Cover */}
+                  <div className="flex items-center gap-6">
+                    <div className="relative w-40 h-20 rounded-xl overflow-hidden bg-dark-800 flex items-center justify-center">
+                      {user?.coverImage ? (
+                        <Image src={user.coverImage} alt="Cover photo" fill sizes="160px" className="object-cover" />
+                      ) : (
+                        <ImageIcon size={20} className="text-slate-600" />
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-sm text-white font-medium mb-1">Cover Image</p>
+                      <p className="text-xs text-slate-500 mb-2">JPG, PNG or WebP. Max 10MB.</p>
+                      <div className="flex gap-3">
+                        <button
+                          onClick={() => coverInputRef.current?.click()}
+                          disabled={imageBusy === "cover"}
+                          className="inline-flex items-center gap-1.5 text-xs text-neon-blue hover:underline disabled:opacity-50"
+                        >
+                          <Upload size={13} /> {user?.coverImage ? "Change cover" : "Upload cover"}
+                        </button>
+                        {user?.coverImage && (
+                          <button
+                            onClick={() => removeImage("cover")}
+                            disabled={imageBusy === "cover"}
+                            className="text-xs text-slate-400 hover:text-red-400 hover:underline disabled:opacity-50"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        ref={coverInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) uploadImage("cover", file);
+                          e.target.value = "";
+                        }}
+                      />
                     </div>
                   </div>
 
@@ -175,6 +402,7 @@ export default function SettingsPage() {
                         type="text"
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
+                        maxLength={150}
                         className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 transition"
                         placeholder="Your display name"
                       />
@@ -208,21 +436,25 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
+                  {profileError && (
+                    <p className="text-sm text-red-400">{profileError}</p>
+                  )}
+
                   {/* Save button */}
                   <div className="flex justify-end">
                     <button
-                      onClick={handleSave}
-                      disabled={saving}
+                      onClick={handleSaveProfile}
+                      disabled={savingProfile}
                       className="btn-primary px-6 py-2.5 rounded-xl text-white font-medium flex items-center gap-2 disabled:opacity-50"
                     >
-                      {saving ? (
+                      {savingProfile ? (
                         <Loader2 size={16} className="animate-spin" />
-                      ) : saved ? (
+                      ) : profileSaved ? (
                         <Check size={16} />
                       ) : (
                         <Save size={16} />
                       )}
-                      {saving ? "Saving..." : saved ? "Saved!" : "Save Changes"}
+                      {savingProfile ? "Saving..." : profileSaved ? "Saved!" : "Save Changes"}
                     </button>
                   </div>
                 </div>
@@ -230,13 +462,14 @@ export default function SettingsPage() {
 
               {/* Account Section */}
               {activeSection === "account" && (
-                <div className="space-y-6">
+                <div className="space-y-8">
                   <div>
                     <h2 className="text-lg font-semibold text-white mb-1">Account Settings</h2>
-                    <p className="text-sm text-slate-500">Manage your account and security</p>
+                    <p className="text-sm text-slate-500">Email, password, and account security</p>
                   </div>
 
-                  <div className="space-y-4">
+                  {/* Email */}
+                  <div className="space-y-3">
                     <div>
                       <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">Email Address</label>
                       <div className="relative">
@@ -249,144 +482,118 @@ export default function SettingsPage() {
                         />
                       </div>
                     </div>
-
                     <div>
-                      <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">Change Password</label>
-                      <button className="flex items-center justify-between w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-slate-400 hover:text-white hover:bg-white/8 transition">
-                        <span>••••••••</span>
-                        <ChevronRight size={16} />
-                      </button>
+                      <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">Current Password</label>
+                      <input
+                        type="password"
+                        value={emailPassword}
+                        onChange={(e) => setEmailPassword(e.target.value)}
+                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 transition"
+                        placeholder="Enter your current password"
+                      />
                     </div>
-                  </div>
-
-                  <div className="border-t border-white/5 pt-6">
-                    <h3 className="text-sm font-semibold text-red-400 mb-2">Danger Zone</h3>
-                    <p className="text-xs text-slate-500 mb-4">Permanently delete your account and all data</p>
-                    <button className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-red-500/30 text-sm text-red-400 hover:bg-red-500/10 transition">
-                      <Trash2 size={16} />
-                      Delete Account
+                    {emailMessage && (
+                      <p className={`text-sm ${emailMessage.ok ? "text-green-400" : "text-red-400"}`}>
+                        {emailMessage.text}
+                      </p>
+                    )}
+                    <button
+                      onClick={handleEmailChange}
+                      disabled={emailBusy || !emailPassword || !email}
+                      className="btn-primary px-5 py-2.5 rounded-xl text-white font-medium flex items-center gap-2 disabled:opacity-50"
+                    >
+                      {emailBusy ? <Loader2 size={16} className="animate-spin" /> : <Mail size={16} />}
+                      {emailBusy ? "Updating..." : "Update Email"}
                     </button>
                   </div>
-                </div>
-              )}
 
-              {/* Notifications Section */}
-              {activeSection === "notifications" && (
-                <div className="space-y-6">
-                  <div>
-                    <h2 className="text-lg font-semibold text-white mb-1">Notification Preferences</h2>
-                    <p className="text-sm text-slate-500">Choose what notifications you receive</p>
-                  </div>
-
-                  <div className="space-y-4">
-                    {[
-                      { label: "New followers", desc: "When someone follows you", enabled: true },
-                      { label: "Likes on your wallpapers", desc: "When someone likes your uploads", enabled: true },
-                      { label: "Download milestones", desc: "When you reach download milestones", enabled: true },
-                      { label: "Featured wallpapers", desc: "When your wallpaper is featured", enabled: true },
-                      { label: "Comments", desc: "When someone comments on your wallpaper", enabled: false },
-                      { label: "Newsletter", desc: "Weekly digest and platform updates", enabled: false },
-                    ].map((item, i) => (
-                      <div key={i} className="flex items-center justify-between p-4 bg-white/3 rounded-xl">
-                        <div>
-                          <p className="text-sm font-medium text-white">{item.label}</p>
-                          <p className="text-xs text-slate-500">{item.desc}</p>
-                        </div>
-                        <button
-                          className={`relative w-12 h-6 rounded-full transition ${
-                            item.enabled ? "bg-neon-blue" : "bg-white/10"
-                          }`}
-                        >
-                          <span
-                            className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${
-                              item.enabled ? "left-7" : "left-1"
-                            }`}
-                          />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Appearance Section */}
-              {activeSection === "appearance" && (
-                <div className="space-y-6">
-                  <div>
-                    <h2 className="text-lg font-semibold text-white mb-1">Appearance</h2>
-                    <p className="text-sm text-slate-500">Customize how WallpaperMart looks</p>
-                  </div>
-
-                  <div className="space-y-4">
+                  {/* Password */}
+                  <div className="border-t border-white/5 pt-6 space-y-3">
+                    <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+                      <KeyRound size={15} className="text-neon-blue" /> Change Password
+                    </h3>
                     <div>
-                      <label className="text-xs text-slate-400 uppercase tracking-wider mb-3 block">Theme</label>
-                      <div className="grid grid-cols-3 gap-3">
-                        {["Dark", "Light", "System"].map((theme) => (
-                          <button
-                            key={theme}
-                            className={`p-4 rounded-xl border text-sm font-medium transition ${
-                              theme === "Dark"
-                                ? "border-neon-blue bg-neon-blue/10 text-white"
-                                : "border-white/10 text-slate-500 hover:border-white/20"
-                            }`}
-                          >
-                            {theme}
-                          </button>
-                        ))}
+                      <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">Current Password</label>
+                      <input
+                        type="password"
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 transition"
+                        placeholder="Current password"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">New Password</label>
+                        <input
+                          type="password"
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 transition"
+                          placeholder="At least 12 characters"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">Confirm New Password</label>
+                        <input
+                          type="password"
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 transition"
+                          placeholder="Repeat new password"
+                        />
                       </div>
                     </div>
+                    {passwordMessage && (
+                      <p className={`text-sm ${passwordMessage.ok ? "text-green-400" : "text-red-400"}`}>
+                        {passwordMessage.text}
+                      </p>
+                    )}
+                    <button
+                      onClick={handlePasswordChange}
+                      disabled={passwordBusy || !currentPassword || !newPassword || !confirmPassword}
+                      className="btn-primary px-5 py-2.5 rounded-xl text-white font-medium flex items-center gap-2 disabled:opacity-50"
+                    >
+                      {passwordBusy ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />}
+                      {passwordBusy ? "Updating..." : "Change Password"}
+                    </button>
+                  </div>
 
-                    <div>
-                      <label className="text-xs text-slate-400 uppercase tracking-wider mb-3 block">Accent Color</label>
-                      <div className="flex gap-3">
-                        {["#00d4ff", "#a855f7", "#ec4899", "#22c55e", "#f97316"].map((color) => (
-                          <button
-                            key={color}
-                            className={`w-10 h-10 rounded-xl border-2 transition ${
-                              color === "#00d4ff" ? "border-white scale-110" : "border-transparent hover:scale-105"
-                            }`}
-                            style={{ backgroundColor: color }}
-                          />
-                        ))}
+                  {/* Danger Zone */}
+                  <div className="border-t border-white/5 pt-6 space-y-3">
+                    <h3 className="text-sm font-semibold text-red-400">Danger Zone</h3>
+                    <p className="text-xs text-slate-500">
+                      Permanently delete your account, wallpapers, collections, and all associated data. This cannot be undone.
+                    </p>
+                    <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                      <div className="flex-1">
+                        <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">Enter Password to Confirm</label>
+                        <input
+                          type="password"
+                          value={deletePassword}
+                          onChange={(e) => setDeletePassword(e.target.value)}
+                          className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 transition"
+                          placeholder="Your password"
+                        />
                       </div>
+                      <label className="flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none pb-1">
+                        <input
+                          type="checkbox"
+                          checked={deleteConfirm}
+                          onChange={(e) => setDeleteConfirm(e.target.checked)}
+                          className="accent-red-500"
+                        />
+                        I understand this is permanent
+                      </label>
                     </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Privacy Section */}
-              {activeSection === "privacy" && (
-                <div className="space-y-6">
-                  <div>
-                    <h2 className="text-lg font-semibold text-white mb-1">Privacy Settings</h2>
-                    <p className="text-sm text-slate-500">Control your privacy and visibility</p>
-                  </div>
-
-                  <div className="space-y-4">
-                    {[
-                      { label: "Public profile", desc: "Allow anyone to see your profile", enabled: true },
-                      { label: "Show downloads", desc: "Display download count on your profile", enabled: true },
-                      { label: "Show favorites", desc: "Let others see your liked wallpapers", enabled: false },
-                      { label: "Allow messages", desc: "Receive direct messages from others", enabled: false },
-                    ].map((item, i) => (
-                      <div key={i} className="flex items-center justify-between p-4 bg-white/3 rounded-xl">
-                        <div>
-                          <p className="text-sm font-medium text-white">{item.label}</p>
-                          <p className="text-xs text-slate-500">{item.desc}</p>
-                        </div>
-                        <button
-                          className={`relative w-12 h-6 rounded-full transition ${
-                            item.enabled ? "bg-neon-blue" : "bg-white/10"
-                          }`}
-                        >
-                          <span
-                            className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${
-                              item.enabled ? "left-7" : "left-1"
-                            }`}
-                          />
-                        </button>
-                      </div>
-                    ))}
+                    <button
+                      onClick={handleDeleteAccount}
+                      disabled={deleteBusy || !deleteConfirm || !deletePassword}
+                      className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-red-500/30 text-sm text-red-400 hover:bg-red-500/10 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      {deleteBusy ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                      {deleteBusy ? "Deleting..." : "Delete Account"}
+                    </button>
                   </div>
                 </div>
               )}

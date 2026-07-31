@@ -13,9 +13,12 @@ export interface LikedWallpaper {
   slug: string;
   imageUrl: string;
   thumbnailUrl: string | null;
+  originalWidth: number;
+  originalHeight: number;
   category: string | null;
   likes: number;
   views: number;
+  downloads: number;
   creatorName: string | null;
   isAiGenerated: boolean;
   createdAt: string;
@@ -158,9 +161,12 @@ export class FavoriteService {
         slug: wallpapers.slug,
         imageUrl: wallpapers.imageUrl,
         thumbnailUrl: wallpapers.thumbnailUrl,
+        originalWidth: wallpapers.originalWidth,
+        originalHeight: wallpapers.originalHeight,
         category: wallpapers.category,
         likes: wallpapers.likes,
         views: wallpapers.views,
+        downloads: wallpapers.downloads,
         creatorName: wallpapers.creatorName,
         isAiGenerated: wallpapers.isAiGenerated,
         createdAt: wallpapers.createdAt,

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { Search, Menu, X, User, LogOut, Shield, ChevronDown, Sparkles, Grid3X3, Layers, Compass, Bell } from "lucide-react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "./AuthProvider";
@@ -133,8 +134,18 @@ export default function Navbar() {
 
                       <div className="relative" ref={userMenuRef}>
                         <button onClick={() => setUserMenuOpen(!userMenuOpen)} className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-white/5 transition-colors">
-                          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-neon-blue to-neon-purple flex items-center justify-center text-xs font-bold text-white">
-                            {(user.displayName || user.username)[0].toUpperCase()}
+                          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-neon-blue to-neon-purple flex items-center justify-center text-xs font-bold text-white overflow-hidden">
+                            {user.avatar ? (
+                              <Image
+                                src={user.avatar}
+                                alt=""
+                                width={32}
+                                height={32}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              (user.displayName || user.username)[0].toUpperCase()
+                            )}
                           </div>
                           <span className="text-sm text-slate-300 hidden sm:block max-w-[100px] truncate">{user.displayName || user.username}</span>
                           <ChevronDown size={14} className={`text-slate-400 transition-transform hidden sm:block ${userMenuOpen ? "rotate-180" : ""}`} />

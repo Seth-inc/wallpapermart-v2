@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useEffect, use } from "react";
+import { useState, useEffect, useRef, use } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import AppLayout from "@/components/AppLayout";
 import { useAuth } from "@/components/AuthProvider";
 import WallpaperGrid from "@/components/WallpaperGrid";
@@ -12,32 +11,29 @@ import {
   Upload,
   Download,
   Heart,
-  Eye,
   Calendar,
-  MapPin,
   Link as LinkIcon,
   Settings,
   Share2,
   Check,
-  ImageIcon,
   Bookmark,
-  Grid3X3,
-  Sparkles,
   Award,
-  TrendingUp,
-  Users,
+  Camera,
+  Loader2,
 } from "lucide-react";
 
 interface UserProfile {
   id: number;
-  email: string;
   username: string;
   displayName: string | null;
-  bio: string | null;
   avatar: string | null;
+  coverImage: string | null;
+  bio: string | null;
   isAdmin: boolean;
   totalUploads: number;
   totalDownloads: number;
+  totalLikesReceived: number;
+  totalCollections: number;
   createdAt: string;
 }
 
@@ -57,34 +53,102 @@ interface Wallpaper {
   creatorName: string | null;
 }
 
+interface CollectionItem {
+  id: number;
+  name: string;
+  slug: string;
+  description: string | null;
+  coverImage: string | null;
+  wallpaperCount: number;
+}
+
 export default function ProfilePage({ params }: { params: Promise<{ username: string }> }) {
   const { username } = use(params);
   const { user: currentUser } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [wallpapers, setWallpapers] = useState<Wallpaper[]>([]);
+  const [favorites, setFavorites] = useState<Wallpaper[]>([]);
+  const [collections, setCollections] = useState<CollectionItem[]>([]);
+  // Loading flags start true so the first tab visit shows a spinner; they are
+  // only ever cleared in the fetch `.finally`, never set synchronously in the
+  // effect body (strict `react-hooks/set-state-in-effect`).
+  const [favoritesLoading, setFavoritesLoading] = useState(true);
+  const [collectionsLoading, setCollectionsLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"uploads" | "favorites" | "collections">("uploads");
   const [copied, setCopied] = useState(false);
-  const [isFollowing, setIsFollowing] = useState(false);
-  const router = useRouter();
+  const [imageBusy, setImageBusy] = useState<"avatar" | "cover" | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const coverInputRef = useRef<HTMLInputElement>(null);
 
+  // Initial load: profile + their uploads.
   useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        const profileRes = await fetch(`/api/users/${username}`);
-        if (!profileRes.ok) { setProfile(null); setLoading(false); return; }
-        const profileData = await profileRes.json();
-        setProfile(profileData.user);
-
-        const wpRes = await fetch(`/api/wallpapers?limit=20&creatorId=${profileData.user.id}`);
-        const wpData = await wpRes.json();
-        setWallpapers(wpData.wallpapers || []);
-      } catch (err) { console.error(err); }
-      setLoading(false);
+    if (!username) return;
+    let cancelled = false;
+    fetch(`/api/users/${username}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (!data.user) {
+          setProfile(null);
+          setLoading(false);
+          return;
+        }
+        setProfile(data.user);
+        return fetch(`/api/wallpapers?limit=20&creatorId=${data.user.id}`)
+          .then((r) => r.json())
+          .then((wp) => {
+            if (!cancelled) setWallpapers(wp.wallpapers || []);
+          })
+          .catch(() => {});
+      })
+      .catch(() => {
+        if (!cancelled) setProfile(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
     };
-    fetchData();
   }, [username]);
+
+  // Lazy-load favorites when the tab is opened.
+  useEffect(() => {
+    if (activeTab !== "favorites" || !profile) return;
+    let cancelled = false;
+    fetch(`/api/users/${profile.username}/favorites`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled) setFavorites(data.wallpapers || []);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setFavoritesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, profile]);
+
+  // Lazy-load collections when the tab is opened.
+  useEffect(() => {
+    if (activeTab !== "collections" || !profile) return;
+    let cancelled = false;
+    fetch(`/api/users/${profile.username}/collections`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled) setCollections(data.collections || []);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setCollectionsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, profile]);
 
   const isOwnProfile = currentUser?.username === username;
 
@@ -99,17 +163,52 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
     }
   };
 
+  const uploadImage = async (kind: "avatar" | "cover", file: File) => {
+    setImageBusy(kind);
+    setImageError(null);
+    try {
+      const form = new FormData();
+      form.append("kind", kind);
+      form.append("file", file);
+      const res = await fetch("/api/users/me/image", {
+        method: "POST",
+        body: form,
+        credentials: "include",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setImageError(data.error || "Upload failed");
+      } else if (data.user) {
+        setProfile((prev) => (prev ? { ...prev, avatar: data.user.avatar, coverImage: data.user.coverImage } : prev));
+        await refreshProfile();
+      }
+    } catch {
+      setImageError("Connection error. Please try again.");
+    }
+    setImageBusy(null);
+  };
+
+  const refreshProfile = async () => {
+    try {
+      const res = await fetch(`/api/users/${username}`);
+      const data = await res.json();
+      if (data.user) setProfile(data.user);
+    } catch {
+      // ignore — local optimistic update already applied
+    }
+  };
+
   const stats = [
     { icon: <Upload size={18} />, value: profile?.totalUploads || 0, label: "Uploads", color: "text-blue-400" },
     { icon: <Download size={18} />, value: profile?.totalDownloads || 0, label: "Downloads", color: "text-green-400" },
-    { icon: <Heart size={18} />, value: 0, label: "Likes", color: "text-red-400" },
-    { icon: <Users size={18} />, value: 0, label: "Followers", color: "text-purple-400" },
+    { icon: <Heart size={18} />, value: profile?.totalLikesReceived || 0, label: "Likes", color: "text-red-400" },
+    { icon: <Bookmark size={18} />, value: profile?.totalCollections || 0, label: "Collections", color: "text-purple-400" },
   ];
 
   const tabs = [
-    { key: "uploads", label: "Uploads", icon: <ImageIcon size={16} />, count: profile?.totalUploads || 0 },
-    { key: "favorites", label: "Favorites", icon: <Heart size={16} />, count: 0 },
-    { key: "collections", label: "Collections", icon: <Bookmark size={16} />, count: 0 },
+    { key: "uploads", label: "Uploads", icon: <Upload size={16} />, count: profile?.totalUploads || 0 },
+    { key: "favorites", label: "Favorites", icon: <Heart size={16} />, count: favorites.length },
+    { key: "collections", label: "Collections", icon: <Bookmark size={16} />, count: collections.length },
   ];
 
   if (loading) {
@@ -153,17 +252,40 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
       <div className="max-w-5xl mx-auto px-4 py-6">
         {/* Cover Image */}
         <div className="relative h-48 sm:h-64 rounded-3xl overflow-hidden bg-gradient-to-br from-neon-blue/20 via-neon-purple/20 to-neon-pink/20">
+          {profile.coverImage && (
+            <Image
+              src={profile.coverImage}
+              alt=""
+              fill
+              sizes="1024px"
+              priority
+              className="object-cover"
+            />
+          )}
           <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC4wNSI+PGNpcmNsZSBjeD0iMzAiIGN5PSIzMCIgcj0iMiIvPjwvZz48L2c+PC9zdmc+')] opacity-50" />
-          
-          {/* Floating elements */}
-          <div className="absolute top-6 left-6 w-20 h-20 rounded-full bg-neon-blue/10 blur-2xl" />
-          <div className="absolute bottom-6 right-6 w-32 h-32 rounded-full bg-neon-purple/10 blur-3xl" />
-          
+
           {isOwnProfile && (
-            <button className="absolute top-4 right-4 px-4 py-2 rounded-xl bg-black/30 backdrop-blur-sm text-white text-sm hover:bg-black/50 transition flex items-center gap-2">
-              <ImageIcon size={14} />
-              Edit Cover
-            </button>
+            <>
+              <button
+                onClick={() => coverInputRef.current?.click()}
+                disabled={imageBusy === "cover"}
+                className="absolute top-4 right-4 px-4 py-2 rounded-xl bg-black/30 backdrop-blur-sm text-white text-sm hover:bg-black/50 transition flex items-center gap-2 disabled:opacity-60"
+              >
+                {imageBusy === "cover" ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}
+                {profile.coverImage ? "Edit Cover" : "Add Cover"}
+              </button>
+              <input
+                ref={coverInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) uploadImage("cover", file);
+                  e.target.value = "";
+                }}
+              />
+            </>
           )}
         </div>
 
@@ -173,8 +295,18 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
           <div className="absolute -top-16 left-4 sm:left-6">
             <div className="relative">
               <div className="w-28 h-28 sm:w-36 sm:h-36 rounded-2xl bg-gradient-to-br from-neon-blue via-neon-purple to-neon-pink p-1 shadow-2xl shadow-neon-purple/20">
-                <div className="w-full h-full rounded-xl bg-dark-900 flex items-center justify-center text-4xl sm:text-5xl font-bold text-white">
-                  {(profile.displayName || profile.username)[0].toUpperCase()}
+                <div className="w-full h-full rounded-xl bg-dark-900 overflow-hidden flex items-center justify-center text-4xl sm:text-5xl font-bold text-white">
+                  {profile.avatar ? (
+                    <Image
+                      src={profile.avatar}
+                      alt=""
+                      width={144}
+                      height={144}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    (profile.displayName || profile.username)[0].toUpperCase()
+                  )}
                 </div>
               </div>
               {profile.isAdmin && (
@@ -182,12 +314,37 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
                   <Award size={16} className="text-white" />
                 </div>
               )}
+              {isOwnProfile && (
+                <button
+                  onClick={() => avatarInputRef.current?.click()}
+                  disabled={imageBusy === "avatar"}
+                  className="absolute -bottom-2 -left-2 w-8 h-8 rounded-lg bg-neon-blue flex items-center justify-center shadow-lg hover:bg-neon-blue/80 transition disabled:opacity-60"
+                  aria-label="Change profile photo"
+                >
+                  {imageBusy === "avatar" ? (
+                    <Loader2 size={14} className="animate-spin text-white" />
+                  ) : (
+                    <Camera size={14} className="text-white" />
+                  )}
+                </button>
+              )}
+              <input
+                ref={avatarInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) uploadImage("avatar", file);
+                  e.target.value = "";
+                }}
+              />
             </div>
           </div>
 
           {/* Actions */}
           <div className="flex justify-end pt-4 gap-2">
-            {isOwnProfile ? (
+            {isOwnProfile && (
               <Link
                 href="/settings"
                 className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-sm text-white hover:bg-white/10 transition"
@@ -195,37 +352,19 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
                 <Settings size={16} />
                 Edit Profile
               </Link>
-            ) : (
-              <>
-                <button
-                  onClick={() => setIsFollowing(!isFollowing)}
-                  className={`flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-medium transition ${
-                    isFollowing
-                      ? "bg-white/10 text-white border border-white/20"
-                      : "btn-primary text-white"
-                  }`}
-                >
-                  {isFollowing ? (
-                    <>
-                      <Check size={16} />
-                      Following
-                    </>
-                  ) : (
-                    <>
-                      <Users size={16} />
-                      Follow
-                    </>
-                  )}
-                </button>
-              </>
             )}
             <button
               onClick={handleShare}
               className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-sm text-slate-400 hover:text-white hover:bg-white/10 transition"
+              aria-label="Share profile"
             >
               {copied ? <Check size={16} className="text-green-400" /> : <Share2 size={16} />}
             </button>
           </div>
+
+          {imageError && (
+            <p className="text-sm text-red-400 mt-3">{imageError}</p>
+          )}
 
           {/* Profile Info */}
           <div className="mt-6 sm:mt-4 pt-8 sm:pt-0 sm:pl-40">
@@ -251,20 +390,20 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
                 Joined {new Date(profile.createdAt).toLocaleDateString("en-US", { month: "long", year: "numeric" })}
               </span>
               <span className="flex items-center gap-1.5">
-                <MapPin size={14} />
-                Earth
+                <Bookmark size={14} />
+                {profile.totalCollections} collection{profile.totalCollections === 1 ? "" : "s"}
               </span>
-              <a href="#" className="flex items-center gap-1.5 text-neon-blue hover:underline">
+              <span className="flex items-center gap-1.5">
                 <LinkIcon size={14} />
                 wallpapermart.com/{profile.username}
-              </a>
+              </span>
             </div>
           </div>
 
           {/* Stats */}
           <div className="grid grid-cols-4 gap-3 mt-8">
             {stats.map((stat, i) => (
-              <div key={i} className="glass rounded-2xl p-4 text-center group hover:bg-white/5 transition cursor-pointer">
+              <div key={i} className="glass rounded-2xl p-4 text-center group hover:bg-white/5 transition">
                 <div className={`${stat.color} mb-2 flex justify-center group-hover:scale-110 transition-transform`}>
                   {stat.icon}
                 </div>
@@ -313,7 +452,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
                   </div>
                   <h3 className="text-lg font-semibold text-white mb-2">No uploads yet</h3>
                   <p className="text-slate-500 text-sm mb-6">
-                    {isOwnProfile ? "Share your first wallpaper with the community" : "This user hasn't uploaded any wallpapers"}
+                    {isOwnProfile ? "Share your first wallpaper with the community" : "This user hasn&apos;t uploaded any wallpapers"}
                   </p>
                   {isOwnProfile && (
                     <Link href="/upload" className="btn-primary px-6 py-3 rounded-xl text-white font-medium inline-flex items-center gap-2">
@@ -327,27 +466,76 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
           )}
 
           {activeTab === "favorites" && (
-            <div className="text-center py-16">
-              <div className="w-16 h-16 rounded-2xl bg-dark-800 flex items-center justify-center mx-auto mb-4">
-                <Heart size={28} className="text-slate-600" />
+            favoritesLoading ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div key={i} className="aspect-[3/4] rounded-2xl bg-dark-800 animate-pulse" />
+                ))}
               </div>
-              <h3 className="text-lg font-semibold text-white mb-2">No favorites yet</h3>
-              <p className="text-slate-500 text-sm">
-                {isOwnProfile ? "Like wallpapers to add them to your favorites" : "This user hasn't liked any wallpapers"}
-              </p>
-            </div>
+            ) : favorites.length > 0 ? (
+              <WallpaperGrid wallpapers={favorites} />
+            ) : (
+              <div className="text-center py-16">
+                <div className="w-16 h-16 rounded-2xl bg-dark-800 flex items-center justify-center mx-auto mb-4">
+                  <Heart size={28} className="text-slate-600" />
+                </div>
+                <h3 className="text-lg font-semibold text-white mb-2">No favorites yet</h3>
+                <p className="text-slate-500 text-sm">
+                  {isOwnProfile ? "Like wallpapers to add them to your favorites" : "This user hasn&apos;t liked any wallpapers"}
+                </p>
+              </div>
+            )
           )}
 
           {activeTab === "collections" && (
-            <div className="text-center py-16">
-              <div className="w-16 h-16 rounded-2xl bg-dark-800 flex items-center justify-center mx-auto mb-4">
-                <Bookmark size={28} className="text-slate-600" />
+            collectionsLoading ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div key={i} className="aspect-[16/10] rounded-2xl bg-dark-800 animate-pulse" />
+                ))}
               </div>
-              <h3 className="text-lg font-semibold text-white mb-2">No collections yet</h3>
-              <p className="text-slate-500 text-sm">
-                {isOwnProfile ? "Create collections to organize your favorite wallpapers" : "This user hasn't created any collections"}
-              </p>
-            </div>
+            ) : collections.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                {collections.map((c) => (
+                  <Link
+                    key={c.id}
+                    href={`/collections/${c.slug}`}
+                    className="group relative aspect-[16/10] rounded-2xl overflow-hidden bg-dark-800 border border-white/5 hover:border-white/15 transition"
+                  >
+                    {c.coverImage ? (
+                      <Image
+                        src={c.coverImage}
+                        alt=""
+                        fill
+                        sizes="(max-width: 640px) 50vw, 33vw"
+                        className="object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    ) : (
+                      <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-neon-blue/20 to-neon-purple/20">
+                        <Bookmark size={28} className="text-slate-500" />
+                      </div>
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+                    <div className="absolute bottom-0 inset-x-0 p-3">
+                      <p className="text-sm font-semibold text-white truncate">{c.name}</p>
+                      <p className="text-[10px] text-slate-300">
+                        {c.wallpaperCount} wallpaper{c.wallpaperCount === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-16">
+                <div className="w-16 h-16 rounded-2xl bg-dark-800 flex items-center justify-center mx-auto mb-4">
+                  <Bookmark size={28} className="text-slate-600" />
+                </div>
+                <h3 className="text-lg font-semibold text-white mb-2">No collections yet</h3>
+                <p className="text-slate-500 text-sm">
+                  {isOwnProfile ? "Create collections to organize your favorite wallpapers" : "This user hasn&apos;t created any collections"}
+                </p>
+              </div>
+            )
           )}
         </div>
       </div>

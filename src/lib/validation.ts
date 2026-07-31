@@ -8,6 +8,15 @@ export interface ImageValidationResult {
   aspectRatio: number;
 }
 
+/** Per-use overrides — profile avatars/covers are smaller and flatter. */
+export interface ValidateImageOptions {
+  minDimension?: number;
+  maxDimension?: number;
+  minAspectRatio?: number;
+  maxAspectRatio?: number;
+  maxBytes?: number;
+}
+
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
 const MIN_DIMENSION = 400;
@@ -23,11 +32,19 @@ const MAX_ASPECT_RATIO = 3.0;
  *
  * @param buffer  Raw file bytes
  * @param mimeType  Declared MIME type (from multipart form)
+ * @param options  Optional per-use overrides (e.g. avatar/covers)
  */
 export async function validateImage(
   buffer: Buffer,
   mimeType: string,
+  options: ValidateImageOptions = {},
 ): Promise<ImageValidationResult> {
+  const maxBytes = options.maxBytes ?? MAX_FILE_SIZE_BYTES;
+  const minDimension = options.minDimension ?? MIN_DIMENSION;
+  const maxDimension = options.maxDimension ?? MAX_DIMENSION;
+  const minAspectRatio = options.minAspectRatio ?? MIN_ASPECT_RATIO;
+  const maxAspectRatio = options.maxAspectRatio ?? MAX_ASPECT_RATIO;
+
   // --- MIME type check ---
   if (!ALLOWED_MIME_TYPES.has(mimeType)) {
     return {
@@ -40,10 +57,10 @@ export async function validateImage(
   }
 
   // --- File size check ---
-  if (buffer.length > MAX_FILE_SIZE_BYTES) {
+  if (buffer.length > maxBytes) {
     return {
       valid: false,
-      error: `File too large (${(buffer.length / 1024 / 1024).toFixed(1)} MB). Maximum is ${MAX_FILE_SIZE_BYTES / 1024 / 1024} MB.`,
+      error: `File too large (${(buffer.length / 1024 / 1024).toFixed(1)} MB). Maximum is ${maxBytes / 1024 / 1024} MB.`,
       width: 0,
       height: 0,
       aspectRatio: 0,
@@ -67,20 +84,20 @@ export async function validateImage(
   const width = metadata.width ?? 0;
   const height = metadata.height ?? 0;
 
-  if (width < MIN_DIMENSION || height < MIN_DIMENSION) {
+  if (width < minDimension || height < minDimension) {
     return {
       valid: false,
-      error: `Image too small (${width}×${height}). Minimum is ${MIN_DIMENSION}×${MIN_DIMENSION} pixels.`,
+      error: `Image too small (${width}×${height}). Minimum is ${minDimension}×${minDimension} pixels.`,
       width,
       height,
       aspectRatio: width / height,
     };
   }
 
-  if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
+  if (width > maxDimension || height > maxDimension) {
     return {
       valid: false,
-      error: `Image too large (${width}×${height}). Maximum is ${MAX_DIMENSION}×${MAX_DIMENSION} pixels.`,
+      error: `Image too large (${width}×${height}). Maximum is ${maxDimension}×${maxDimension} pixels.`,
       width,
       height,
       aspectRatio: width / height,
@@ -88,10 +105,10 @@ export async function validateImage(
   }
 
   const aspectRatio = width / height;
-  if (aspectRatio < MIN_ASPECT_RATIO || aspectRatio > MAX_ASPECT_RATIO) {
+  if (aspectRatio < minAspectRatio || aspectRatio > maxAspectRatio) {
     return {
       valid: false,
-      error: `Aspect ratio ${aspectRatio.toFixed(2)} is out of range. Must be between ${MIN_ASPECT_RATIO} and ${MAX_ASPECT_RATIO}.`,
+      error: `Aspect ratio ${aspectRatio.toFixed(2)} is out of range. Must be between ${minAspectRatio} and ${maxAspectRatio}.`,
       width,
       height,
       aspectRatio,

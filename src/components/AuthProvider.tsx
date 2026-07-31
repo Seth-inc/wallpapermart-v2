@@ -9,6 +9,7 @@ interface UserData {
   displayName: string | null;
   isAdmin: boolean;
   avatar: string | null;
+  coverImage: string | null;
   bio: string | null;
   totalUploads: number;
   totalDownloads: number;

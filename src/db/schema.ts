@@ -34,6 +34,7 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   displayName: varchar("display_name", { length: 150 }),
   avatar: text("avatar"),
+  coverImage: text("cover_image"),
   bio: text("bio"),
   isAdmin: boolean("is_admin").default(false).notNull(),
   totalUploads: integer("total_uploads").default(0).notNull(),

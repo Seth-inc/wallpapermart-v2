@@ -75,6 +75,7 @@ async function registerHandler(req: NextRequest) {
         displayName: user.displayName,
         isAdmin: user.isAdmin,
         avatar: user.avatar,
+        coverImage: user.coverImage,
         bio: user.bio,
         totalUploads: user.totalUploads,
         totalDownloads: user.totalDownloads,
