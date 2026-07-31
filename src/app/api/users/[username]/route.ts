@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { monitoring } from "@/lib/monitoring";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ username: string }> }
 ) {
+  const requestId = req.headers.get("x-request-id") ?? undefined;
   try {
     const { username } = await params;
     
@@ -33,7 +35,7 @@ export async function GET(
 
     return NextResponse.json({ user: result[0] });
   } catch (error) {
-    console.error("User fetch error:", error);
+    monitoring.reportError(error, { route: "/api/users/[username]", requestId });
     return NextResponse.json({ error: "Failed to fetch user" }, { status: 500 });
   }
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { userService } from "@/lib/services/UserService";
+import { monitoring } from "@/lib/monitoring";
 
 /**
  * GET /api/auth/me
@@ -18,7 +19,7 @@ export async function GET() {
     const user = await userService.getUserById(session.id);
     return NextResponse.json({ user });
   } catch (error) {
-    console.error("Auth me error:", error);
+    monitoring.reportError(error, { route: "/api/auth/me" });
     return NextResponse.json({ user: null });
   }
 }
@@ -30,6 +31,7 @@ export async function GET() {
  * Requires authentication.
  */
 export async function PATCH(req: NextRequest) {
+  const requestId = req.headers.get("x-request-id") ?? undefined;
   try {
     const session = await getSession();
 
@@ -67,7 +69,7 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({ user: updatedUser });
   } catch (error) {
-    console.error("Auth me PATCH error:", error);
+    monitoring.reportError(error, { route: "/api/auth/me", requestId });
     return NextResponse.json({ error: "Failed to update profile" }, { status: 500 });
   }
 }

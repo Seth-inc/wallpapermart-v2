@@ -4,8 +4,10 @@ import { categories, users } from "@/db/schema";
 import { DEFAULT_CATEGORIES } from "@/lib/seed-data";
 import { sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
+import { monitoring } from "@/lib/monitoring";
 
 export async function POST(req: NextRequest) {
+  const requestId = req.headers.get("x-request-id") ?? undefined;
   try {
     // Require BOOTSTRAP_SECRET header
     const bootstrapSecret = req.headers.get("x-bootstrap-secret");
@@ -78,7 +80,7 @@ export async function POST(req: NextRequest) {
       categories: DEFAULT_CATEGORIES.length,
     });
   } catch (error) {
-    console.error("Bootstrap error:", error);
+    monitoring.reportError(error, { route: "/api/seed", requestId });
     return NextResponse.json({ error: "Bootstrap failed", details: String(error) }, { status: 500 });
   }
 }

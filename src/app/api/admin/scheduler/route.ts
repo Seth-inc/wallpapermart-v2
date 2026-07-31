@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/admin";
 import { schedulerService } from "@/lib/services/SchedulerService";
+import { monitoring } from "@/lib/monitoring";
 
 /**
  * GET /api/admin/scheduler
@@ -12,6 +13,7 @@ export async function GET(req: NextRequest) {
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
+  const requestId = req.headers.get("x-request-id") ?? undefined;
 
   try {
     const [stats, dailyCount, queueStatus] = await Promise.all([
@@ -27,7 +29,7 @@ export async function GET(req: NextRequest) {
       queueStatus,
     });
   } catch (error) {
-    console.error("Scheduler GET error:", error);
+    monitoring.reportError(error, { route: "/api/admin/scheduler", requestId });
     return NextResponse.json({ error: "Failed to get scheduler status" }, { status: 500 });
   }
 }
@@ -43,6 +45,7 @@ export async function POST(req: NextRequest) {
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
+  const requestId = req.headers.get("x-request-id") ?? undefined;
 
   try {
     const body = await req.json().catch(() => ({}));
@@ -66,7 +69,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   } catch (error) {
-    console.error("Scheduler POST error:", error);
+    monitoring.reportError(error, { route: "/api/admin/scheduler", requestId });
     return NextResponse.json({ error: "Failed to run scheduler" }, { status: 500 });
   }
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { collections } from "@/db/schema";
 import { desc } from "drizzle-orm";
+import { monitoring } from "@/lib/monitoring";
 
 export async function GET() {
   try {
@@ -12,7 +13,7 @@ export async function GET() {
 
     return NextResponse.json({ collections: results });
   } catch (error) {
-    console.error("Collections GET error:", error);
+    monitoring.reportError(error, { route: "/api/collections" });
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }

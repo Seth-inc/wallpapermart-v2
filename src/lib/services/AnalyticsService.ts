@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { analyticsEvents, wallpapers } from "@/db/schema";
 import { eq, and, sql, gte, desc, lte } from "drizzle-orm";
+import { monitoring } from "@/lib/monitoring";
 
 export interface DailyStat {
   date: string;
@@ -43,7 +44,9 @@ export class AnalyticsService {
         userId: data?.userId ?? null,
         metadata: data?.metadata ?? {},
       })
-      .catch((err) => console.error("Analytics record error:", err));
+      .catch((err) =>
+        monitoring.reportError(err, { route: "AnalyticsService.recordEvent", eventType }),
+      );
   }
 
   /**

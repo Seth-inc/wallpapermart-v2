@@ -2,8 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { uploadService } from "@/lib/services/UploadService";
 import { wallpaperService } from "@/lib/services/WallpaperService";
+import { monitoring } from "@/lib/monitoring";
+import { logAfterRequest } from "@/lib/monitoring/timing";
 
 export async function GET(req: NextRequest) {
+  const requestId = req.headers.get("x-request-id") ?? undefined;
+  const timing = logAfterRequest({ route: "/api/wallpapers", requestId });
   try {
     const { searchParams } = new URL(req.url);
     const page = parseInt(searchParams.get("page") || "1");
@@ -26,9 +30,11 @@ export async function GET(req: NextRequest) {
       creatorId: creatorIdParam ? parseInt(creatorIdParam) : null,
     });
 
+    timing.success();
     return NextResponse.json(result);
   } catch (error) {
-    console.error("Wallpapers GET error:", error);
+    timing.failure(500);
+    monitoring.reportError(error, { route: "/api/wallpapers", requestId });
     return NextResponse.json({ error: "Failed to fetch wallpapers" }, { status: 500 });
   }
 }
@@ -40,6 +46,8 @@ export async function GET(req: NextRequest) {
  * Requires authentication.  Server-authoritative validation via sharp.
  */
 export async function POST(req: NextRequest) {
+  const requestId = req.headers.get("x-request-id") ?? undefined;
+
   // 1. Verify authentication
   const session = await getSession();
   if (!session) {
@@ -83,7 +91,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(result.wallpaper, { status: 201 });
   } catch (error: unknown) {
-    console.error("Wallpapers POST error:", error);
+    monitoring.reportError(error, { route: "/api/wallpapers", requestId });
     const message =
       error && typeof error === "object" && "message" in error
         ? (error as Error).message

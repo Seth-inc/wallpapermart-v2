@@ -4,12 +4,14 @@ import { wallpapers, users, searchLogs } from "@/db/schema";
 import { eq, sql, desc } from "drizzle-orm";
 import { isAdminRequest } from "@/lib/admin";
 import { analyticsService } from "@/lib/services/AnalyticsService";
+import { monitoring } from "@/lib/monitoring";
 
 export async function GET(req: NextRequest) {
   const adminId = await isAdminRequest(req);
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
+  const requestId = req.headers.get("x-request-id") ?? undefined;
 
   try {
     const totalWallpapers = await db.select({ count: sql<number>`count(*)` }).from(wallpapers);
@@ -47,7 +49,7 @@ export async function GET(req: NextRequest) {
       moderationRates,
     });
   } catch (error) {
-    console.error("Admin stats error:", error);
+    monitoring.reportError(error, { route: "/api/admin/stats", requestId });
     return NextResponse.json({ error: "Failed to fetch stats" }, { status: 500 });
   }
 }

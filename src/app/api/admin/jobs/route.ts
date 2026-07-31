@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/admin";
 import { jobQueueService } from "@/lib/services/JobQueueService";
+import { monitoring } from "@/lib/monitoring";
 
 /**
  * GET /api/admin/jobs
@@ -12,12 +13,13 @@ export async function GET(req: NextRequest) {
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
+  const requestId = req.headers.get("x-request-id") ?? undefined;
 
   try {
     const status = await jobQueueService.getStatus();
     return NextResponse.json(status);
   } catch (error) {
-    console.error("Jobs GET error:", error);
+    monitoring.reportError(error, { route: "/api/admin/jobs", requestId });
     return NextResponse.json({ error: "Failed to get queue status" }, { status: 500 });
   }
 }
@@ -33,6 +35,7 @@ export async function POST(req: NextRequest) {
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
+  const requestId = req.headers.get("x-request-id") ?? undefined;
 
   try {
     const body = await req.json().catch(() => ({}));
@@ -57,7 +60,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
   } catch (error) {
-    console.error("Jobs POST error:", error);
+    monitoring.reportError(error, { route: "/api/admin/jobs", requestId });
     return NextResponse.json({ error: "Failed to process jobs" }, { status: 500 });
   }
 }

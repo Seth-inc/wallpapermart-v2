@@ -3,6 +3,7 @@ import { getSession } from "@/lib/session";
 import { getVisitorId } from "@/lib/visitor";
 import { cookies } from "next/headers";
 import { downloadService } from "@/lib/services/DownloadService";
+import { monitoring } from "@/lib/monitoring";
 
 /**
  * POST /api/wallpapers/[slug]/download
@@ -16,6 +17,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ slug: string }> },
 ) {
+  const requestId = req.headers.get("x-request-id") ?? undefined;
   try {
     const { slug } = await params;
 
@@ -63,7 +65,7 @@ export async function POST(
       variant: result.variant,
     });
   } catch (error) {
-    console.error("Download error:", error);
+    monitoring.reportError(error, { route: "/api/wallpapers/[slug]/download", requestId });
     return NextResponse.json({ error: "Download failed" }, { status: 500 });
   }
 }

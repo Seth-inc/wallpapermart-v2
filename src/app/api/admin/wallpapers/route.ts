@@ -4,12 +4,14 @@ import { wallpapers } from "@/db/schema";
 import { desc, eq, sql } from "drizzle-orm";
 import { isAdminRequest } from "@/lib/admin";
 import { moderationService } from "@/lib/services/ModerationService";
+import { monitoring } from "@/lib/monitoring";
 
 export async function GET(req: NextRequest) {
   const adminId = await isAdminRequest(req);
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
+  const requestId = req.headers.get("x-request-id") ?? undefined;
 
   try {
     const { searchParams } = new URL(req.url);
@@ -39,7 +41,7 @@ export async function GET(req: NextRequest) {
       totalPages: result.totalPages,
     });
   } catch (error) {
-    console.error("Admin wallpapers GET error:", error);
+    monitoring.reportError(error, { route: "/api/admin/wallpapers", requestId });
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }
@@ -49,6 +51,7 @@ export async function PATCH(req: NextRequest) {
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
+  const requestId = req.headers.get("x-request-id") ?? undefined;
 
   try {
     const body = await req.json();
@@ -81,7 +84,7 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Admin update error:", error);
+    monitoring.reportError(error, { route: "/api/admin/wallpapers", requestId });
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }
@@ -91,6 +94,7 @@ export async function DELETE(req: NextRequest) {
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
+  const requestId = req.headers.get("x-request-id") ?? undefined;
 
   try {
     const body = await req.json();
@@ -104,7 +108,7 @@ export async function DELETE(req: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Admin delete error:", error);
+    monitoring.reportError(error, { route: "/api/admin/wallpapers", requestId });
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }
@@ -119,6 +123,7 @@ export async function POST(req: NextRequest) {
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
+  const requestId = req.headers.get("x-request-id") ?? undefined;
 
   try {
     const body = await req.json();
@@ -149,7 +154,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, count });
   } catch (error) {
-    console.error("Admin bulk action error:", error);
+    monitoring.reportError(error, { route: "/api/admin/wallpapers", requestId });
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/admin";
 import { analyticsService } from "@/lib/services/AnalyticsService";
+import { monitoring } from "@/lib/monitoring";
 
 /**
  * GET /api/admin/analytics?days=7
@@ -12,6 +13,7 @@ export async function GET(req: NextRequest) {
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
+  const requestId = req.headers.get("x-request-id") ?? undefined;
 
   try {
     const { searchParams } = new URL(req.url);
@@ -36,7 +38,7 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (error) {
-    console.error("Analytics GET error:", error);
+    monitoring.reportError(error, { route: "/api/admin/analytics", requestId });
     return NextResponse.json({ error: "Failed to fetch analytics" }, { status: 500 });
   }
 }

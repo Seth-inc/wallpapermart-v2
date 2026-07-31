@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { getSession } from "@/lib/session";
 import { getVisitorId, getVisitorCookieConfig } from "@/lib/visitor";
 import { favoriteService } from "@/lib/services/FavoriteService";
+import { monitoring } from "@/lib/monitoring";
 
 /**
  * GET /api/wallpapers/liked
@@ -10,7 +11,8 @@ import { favoriteService } from "@/lib/services/FavoriteService";
  * Returns all wallpapers liked by the current visitor.
  * Works for both authenticated users (session) and anonymous visitors (cookie).
  */
-export async function GET(_req: NextRequest) {
+export async function GET(req: NextRequest) {
+  const requestId = req.headers.get("x-request-id") ?? undefined;
   try {
     const cookieStore = await cookies();
     const session = await getSession();
@@ -32,7 +34,7 @@ export async function GET(_req: NextRequest) {
 
     return response;
   } catch (error) {
-    console.error("Liked wallpapers error:", error);
+    monitoring.reportError(error, { route: "/api/wallpapers/liked", requestId });
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }

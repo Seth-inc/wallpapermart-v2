@@ -4,8 +4,10 @@ import { users } from "@/db/schema";
 import { eq, or } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { createSession } from "@/lib/session";
+import { monitoring } from "@/lib/monitoring";
 
 export async function POST(req: NextRequest) {
+  const requestId = req.headers.get("x-request-id") ?? undefined;
   try {
     const body = await req.json();
     const { email, username, password, displayName } = body;
@@ -71,7 +73,7 @@ export async function POST(req: NextRequest) {
 
     return response;
   } catch (error) {
-    console.error("Register error:", error);
+    monitoring.reportError(error, { route: "/api/auth/register", requestId });
     return NextResponse.json({ error: "Registration failed" }, { status: 500 });
   }
 }

@@ -9,6 +9,7 @@ import { thumbnailService } from "@/lib/services/ThumbnailService";
 import { metadataService } from "@/lib/services/MetadataService";
 import { duplicateDetectionService } from "@/lib/services/DuplicateDetectionService";
 import { analyticsService } from "@/lib/services/AnalyticsService";
+import { monitoring } from "@/lib/monitoring";
 
 export type UploadSource = "user" | "ai" | "stock";
 
@@ -173,7 +174,10 @@ export class UploadService {
 
     // 5b. Generate thumbnail variants (non-blocking — runs in background)
     thumbnailService.processWallpaper(params.file, storagePath, wallpaper.id).catch((err) => {
-      console.error(`Thumbnail generation failed for wallpaper ${wallpaper.id}:`, err);
+      monitoring.reportError(err, {
+        route: "UploadService.thumbnail",
+        wallpaperId: wallpaper.id,
+      });
     });
 
     // 6. Increment upload count on user

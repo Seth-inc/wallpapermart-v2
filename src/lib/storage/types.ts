@@ -28,4 +28,11 @@ export interface StorageProvider {
    * it may return a signed / CDN URL.
    */
   getUrl(path: string): string;
+
+  /**
+   * Optional connectivity/read-write probe used by the health check.
+   * Implemented by providers that can verify themselves; the health report
+   * marks storage "degraded" when absent rather than failing hard.
+   */
+  probe?(): Promise<void>;
 }

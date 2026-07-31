@@ -4,8 +4,10 @@ import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { createSession } from "@/lib/session";
+import { monitoring } from "@/lib/monitoring";
 
 export async function POST(req: NextRequest) {
+  const requestId = req.headers.get("x-request-id") ?? undefined;
   try {
     const body = await req.json();
     const { email, password } = body;
@@ -58,7 +60,7 @@ export async function POST(req: NextRequest) {
 
     return response;
   } catch (error) {
-    console.error("Login error:", error);
+    monitoring.reportError(error, { route: "/api/auth/login", requestId });
     return NextResponse.json({ error: "Login failed. Please try again." }, { status: 500 });
   }
 }

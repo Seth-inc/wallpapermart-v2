@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { getSession } from "@/lib/session";
 import { getVisitorId, getVisitorCookieConfig } from "@/lib/visitor";
 import { favoriteService } from "@/lib/services/FavoriteService";
+import { monitoring } from "@/lib/monitoring";
 
 /**
  * POST /api/wallpapers/[slug]/like
@@ -11,9 +12,10 @@ import { favoriteService } from "@/lib/services/FavoriteService";
  * to track who liked what.
  */
 export async function POST(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ slug: string }> },
 ) {
+  const requestId = req.headers.get("x-request-id") ?? undefined;
   try {
     const { slug } = await params;
 
@@ -42,7 +44,7 @@ export async function POST(
 
     return response;
   } catch (error) {
-    console.error("Like error:", error);
+    monitoring.reportError(error, { route: "/api/wallpapers/[slug]/like", requestId });
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }
@@ -53,9 +55,10 @@ export async function POST(
  * Check whether the current visitor has liked this wallpaper.
  */
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ slug: string }> },
 ) {
+  const requestId = req.headers.get("x-request-id") ?? undefined;
   try {
     const { slug } = await params;
 
@@ -82,7 +85,7 @@ export async function GET(
 
     return response;
   } catch (error) {
-    console.error("Like status error:", error);
+    monitoring.reportError(error, { route: "/api/wallpapers/[slug]/like", requestId });
     return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }

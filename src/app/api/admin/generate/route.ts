@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminRequest } from "@/lib/admin";
 import { generationService } from "@/lib/services/GenerationService";
+import { monitoring } from "@/lib/monitoring";
 
 /**
  * POST /api/admin/generate
@@ -13,6 +14,7 @@ export async function POST(req: NextRequest) {
   if (!adminId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
+  const requestId = req.headers.get("x-request-id") ?? undefined;
 
   try {
     const body = await req.json();
@@ -40,7 +42,7 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (error) {
-    console.error("Admin generate error:", error);
+    monitoring.reportError(error, { route: "/api/admin/generate", requestId });
     return NextResponse.json(
       { error: "Generation request failed" },
       { status: 500 },
