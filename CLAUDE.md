@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-WallpaperMart is a free, AI-powered wallpaper platform. Next.js 16 (App Router) + TypeScript 5.9 + Tailwind CSS 4 + PostgreSQL (Drizzle ORM). More detail lives in `docs/` — `ARCHITECTURE.md`, `ENV_VARS.md`, `OPERATIONS.md`, `DEPLOYMENT.md`.
+WallpaperMart is a free, AI-powered wallpaper platform. Next.js 16 (App Router) + TypeScript 5.9 + Tailwind CSS 4 + PostgreSQL (Drizzle ORM). More detail lives in `docs/` — `ARCHITECTURE.md`, `ENV_VARS.md`, `OPERATIONS.md`, `DEPLOYMENT.md`, `LAUNCH_CHECKLIST.md`.
 
 ## Commands
 
