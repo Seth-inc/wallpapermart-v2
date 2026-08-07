@@ -31,6 +31,12 @@ export const RATE_LIMIT_RULES = {
   // Sensitive account operations (password/email change, account deletion)
   // verify the current password, so throttle attempts like login.
   sensitive: { key: "sensitive", max: 10, windowSeconds: 15 * 60 },
+  // Verification email requests — prevent spamming a mailbox.
+  "verify-request": { key: "verify-request", max: 5, windowSeconds: 60 * 60 },
+  // Forgot-password requests — limit mailbox spam and reset-token generation.
+  "forgot-password": { key: "forgot-password", max: 5, windowSeconds: 60 * 60 },
+  // Reset-password submissions — throttle brute-force attempts on a leaked token.
+  "reset-password": { key: "reset-password", max: 5, windowSeconds: 60 * 60 },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitRuleName = keyof typeof RATE_LIMIT_RULES;

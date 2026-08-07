@@ -1,104 +1,248 @@
 @import "tailwindcss";
 
+/* ────────────────────────────────────────────────────────────────
+   WallpaperMart Design Tokens — single source of truth.
+   Dark-first. The wallpaper is the color; the chrome stays quiet.
+   Accent = "screen glow" ice-blue: links, focus, active states, glows.
+   ──────────────────────────────────────────────────────────────── */
 @theme {
-  --color-dark-950: #030712;
-  --color-dark-900: #0a0f1e;
-  --color-dark-800: #111827;
-  --color-dark-700: #1e293b;
-  --color-dark-600: #334155;
-  --color-dark-500: #475569;
-  --color-neon-blue: #00d4ff;
-  --color-neon-purple: #a855f7;
-  --color-neon-pink: #ec4899;
-  --color-neon-green: #22d3ee;
-  --color-glass: rgba(255, 255, 255, 0.05);
-  --color-glass-border: rgba(255, 255, 255, 0.1);
+  /* ── Fonts ─────────────────────────────────────────── */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  /* ── Color · surfaces ──────────────────────────────── */
+  --color-bg: #050506;        /* page background — near-black, AMOLED-friendly */
+  --color-surface: #0d0d12;   /* cards, raised panels */
+  --color-raised: #15151c;    /* hovered / elevated surfaces */
+  --color-overlay: #101015;   /* glass-strong overlay (navbar, menus) */
+
+  /* ── Color · lines ─────────────────────────────────── */
+  --color-line: rgba(255, 255, 255, 0.08);
+  --color-line-strong: rgba(255, 255, 255, 0.16);
+
+  /* ── Color · text ──────────────────────────────────── */
+  --color-fg: #fafafa;
+  --color-fg-secondary: #a1a1aa;
+  --color-fg-muted: #71717a;
+  --color-fg-faint: #52525b;
+
+  /* ── Color · accent — the screen glow ──────────────── */
+  --color-accent: #8ab4ff;
+  --color-accent-strong: #a9c6ff;
+  --color-accent-dim: #6d8fd1;
+
+  /* ── Color · semantic ──────────────────────────────── */
+  --color-danger: #f87171;
+  --color-success: #34d399;
+  --color-warning: #fbbf24;
+
+  /* ── Radius scale ──────────────────────────────────── */
+  --radius-card: 1.25rem;    /* 20px — cards, inputs, buttons */
+  --radius-panel: 1.75rem;   /* 28px — section panels, menus */
+  --radius-hero: 2rem;       /* 32px — hero imagery */
+
+  /* ── Elevation ─────────────────────────────────────── */
+  --shadow-raise: 0 12px 40px -12px rgba(0, 0, 0, 0.55);
+  --shadow-overlay: 0 24px 64px -16px rgba(0, 0, 0, 0.7);
+
+  /* ── Motion ────────────────────────────────────────── */
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* ── Type scale (sizes beyond Tailwind defaults) ───── */
+  --text-display: clamp(2.75rem, 6vw, 5.5rem);
+  --text-hero: clamp(2.25rem, 4.5vw, 4rem);
+
+  /* ── Animations ────────────────────────────────────── */
+  --animate-fade-in-up: fade-in-up 0.5s var(--ease-emphasized) forwards;
+  --animate-fade-in: fade-in 0.35s var(--ease-standard) forwards;
+
+  @keyframes fade-in-up {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(100, 100, 100, 0.3) transparent;
+/* ── Base ─────────────────────────────────────────────────────── */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(120, 120, 140, 0.25) transparent;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background: var(--color-bg);
+    color: var(--color-fg);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 25%, transparent);
+    color: var(--color-fg);
+  }
+
+  /* Accessibility floor — a visible focus ring on every interactive
+     element, using the accent color. */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 }
 
-body {
-  background: #030712;
-  color: #e2e8f0;
+/* ── Components ────────────────────────────────────────────────── */
+@layer components {
+  /* ── Display type — Apple-style headline ───────────── */
+  .display {
+    font-size: var(--text-display);
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    line-height: 1.04;
+  }
+
+  .hero {
+    font-size: var(--text-hero);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.06;
+  }
+
+  /* Spec-sheet label — mono, uppercase, muted. */
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--color-fg-muted);
+  }
+
+  /* Mono spec text for stats / resolutions / meta. */
+  .spec {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.01em;
+    color: var(--color-fg-muted);
+  }
+
+  /* ── Glass ─────────────────────────────────────────── */
+  .glass {
+    background: rgba(255, 255, 255, 0.03);
+    backdrop-filter: blur(24px);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .glass-strong {
+    background: color-mix(in srgb, var(--color-overlay) 82%, transparent);
+    backdrop-filter: blur(28px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  /* ── Screen glow — the signature backdrop ──────────── */
+  .glow {
+    background: radial-gradient(
+      ellipse 60% 45% at 50% 0%,
+      color-mix(in srgb, var(--color-accent) 12%, transparent),
+      transparent
+    );
+  }
+
+  /* ── Buttons — pill, Apple-style. Sizing is applied by
+       callers (px-*, py-*, text-*); these set the chrome. ── */
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background: var(--color-fg);
+    color: #0a0a0b;
+    font-weight: 500;
+    border-radius: 9999px;
+    transition: all 0.25s var(--ease-standard);
+  }
+  .btn-primary:hover {
+    background: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  }
+  .btn-primary:active {
+    transform: translateY(0) scale(0.99);
+  }
+
+  .btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--color-fg);
+    font-weight: 500;
+    border-radius: 9999px;
+    border: 1px solid var(--color-line-strong);
+    transition: all 0.25s var(--ease-standard);
+  }
+  .btn-ghost:hover {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.28);
+    transform: translateY(-1px);
+  }
+  .btn-ghost:active {
+    transform: translateY(0) scale(0.99);
+  }
+
+  /* ── Cards ─────────────────────────────────────────── */
+  .card-hover {
+    transition: transform 0.35s var(--ease-emphasized), border-color 0.35s var(--ease-emphasized), box-shadow 0.35s var(--ease-emphasized);
+  }
+  .card-hover:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-raise);
+  }
+
+  /* ── Masonry ───────────────────────────────────────── */
+  .masonry-grid {
+    columns: 4;
+    column-gap: 24px;
+  }
+  @media (max-width: 1280px) { .masonry-grid { columns: 3; } }
+  @media (max-width: 768px) { .masonry-grid { columns: 2; } }
+  @media (max-width: 480px) { .masonry-grid { columns: 1; } }
+
+  .masonry-item {
+    break-inside: avoid;
+    margin-bottom: 24px;
+  }
+
+  /* ── Scroll reveal — .reveal + .is-visible via IntersectionObserver ── */
+  .reveal {
+    opacity: 0;
+    transform: translateY(24px);
+    transition:
+      opacity 0.7s var(--ease-emphasized),
+      transform 0.7s var(--ease-emphasized);
+  }
+  .reveal.is-visible {
+    opacity: 1;
+    transform: none;
+  }
 }
 
-@keyframes gradient-shift {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-}
-
-@keyframes glow-pulse {
-  0%, 100% { opacity: 0.5; }
-  50% { opacity: 1; }
-}
-
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
-}
-
-@keyframes fade-in-up {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.animate-gradient { animation: gradient-shift 8s ease infinite; background-size: 200% 200%; }
-.animate-glow { animation: glow-pulse 3s ease-in-out infinite; }
-.animate-float { animation: float 6s ease-in-out infinite; }
-.animate-fade-in-up { animation: fade-in-up 0.6s ease-out forwards; }
-
-.glass {
-  background: rgba(255, 255, 255, 0.03);
-  backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.glass-strong {
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(40px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-}
-
-.neon-glow {
-  box-shadow: 0 0 20px rgba(0, 212, 255, 0.15), 0 0 40px rgba(168, 85, 247, 0.1);
-}
-
-.text-gradient {
-  background: linear-gradient(135deg, #00d4ff, #a855f7, #ec4899);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.btn-primary {
-  background: linear-gradient(135deg, #00d4ff, #a855f7);
-  transition: all 0.3s ease;
-}
-.btn-primary:hover {
-  box-shadow: 0 0 30px rgba(0, 212, 255, 0.4);
-  transform: translateY(-1px);
-}
-
-.card-hover {
-  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.card-hover:hover {
-  transform: translateY(-4px) scale(1.02);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), 0 0 30px rgba(0, 212, 255, 0.1);
-}
-
-.masonry-grid {
-  columns: 4;
-  column-gap: 16px;
-}
-@media (max-width: 1280px) { .masonry-grid { columns: 3; } }
-@media (max-width: 768px) { .masonry-grid { columns: 2; } }
-@media (max-width: 480px) { .masonry-grid { columns: 1; } }
-
-.masonry-item {
-  break-inside: avoid;
-  margin-bottom: 16px;
+/* ── Reduced motion — kill decorative animation ────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .animate-fade-in-up, .animate-fade-in { animation: none; }
 }

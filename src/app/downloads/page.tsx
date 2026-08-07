@@ -6,6 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import AppLayout from "@/components/AppLayout";
 import { useAuth } from "@/components/AuthProvider";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { Download, ChevronLeft, ChevronRight, Calendar } from "lucide-react";
 
 interface HistoryItem {
@@ -60,36 +61,36 @@ export default function DownloadsPage() {
   }, [user, page]);
 
   if (loading || !user) {
-    return <AppLayout showFooter={false}><div className="flex items-center justify-center py-20"><div className="animate-spin w-8 h-8 border-2 border-neon-blue border-t-transparent rounded-full" /></div></AppLayout>;
+    return <AppLayout showFooter={false}><div className="flex items-center justify-center py-20"><div className="animate-spin w-8 h-8 border-2 border-line-strong border-t-transparent rounded-full" /></div></AppLayout>;
   }
 
   return (
     <AppLayout showFooter={false}>
       <div className="max-w-5xl mx-auto px-4 py-8">
         <div className="flex items-center gap-4 mb-8">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-neon-blue to-neon-purple flex items-center justify-center">
-            <Download size={24} className="text-white" />
+          <div className="w-12 h-12 rounded-card bg-surface border border-line flex items-center justify-center">
+            <Download size={24} className="text-accent" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-white">Downloads</h1>
-            <p className="text-sm text-slate-500">{total} wallpaper{total === 1 ? "" : "s"} downloaded</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-fg">Downloads</h1>
+            <p className="text-sm text-fg-muted">{total} wallpaper{total === 1 ? "" : "s"} downloaded</p>
           </div>
         </div>
 
         {fetching ? (
           <div className="space-y-3">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="flex gap-4 p-3 rounded-2xl bg-dark-800 animate-pulse h-20" />
+              <Skeleton key={i} className="h-20 rounded-panel" />
             ))}
           </div>
         ) : history.length === 0 ? (
           <div className="text-center py-20">
-            <div className="w-20 h-20 rounded-2xl bg-dark-800 flex items-center justify-center mx-auto mb-6">
-              <Download size={36} className="text-slate-600" />
+            <div className="w-20 h-20 rounded-panel bg-raised flex items-center justify-center mx-auto mb-6">
+              <Download size={36} className="text-fg-faint" />
             </div>
-            <h2 className="text-xl font-bold text-white mb-2">No downloads yet</h2>
-            <p className="text-slate-500 mb-8 max-w-md mx-auto">Wallpapers you download will show up here.</p>
-            <Link href="/explore" className="btn-primary px-6 py-3 rounded-xl text-white font-medium inline-flex items-center gap-2">
+            <h2 className="text-xl font-semibold tracking-tight text-fg mb-2">No downloads yet</h2>
+            <p className="text-fg-muted mb-8 max-w-md mx-auto">Wallpapers you download will show up here.</p>
+            <Link href="/explore" className="btn-primary px-6 py-3 rounded-full text-white font-medium inline-flex items-center gap-2">
               Explore Wallpapers
             </Link>
           </div>
@@ -100,9 +101,9 @@ export default function DownloadsPage() {
                 <Link
                   key={item.id}
                   href={`/wallpaper/${item.slug}`}
-                  className="flex items-center gap-4 p-3 rounded-2xl bg-white/3 border border-white/5 hover:border-white/10 hover:bg-white/5 transition group"
+                  className="flex items-center gap-4 p-3 rounded-panel bg-surface border border-line hover:border-line-strong hover:bg-raised transition group"
                 >
-                  <div className="relative w-16 h-16 shrink-0 rounded-xl overflow-hidden bg-dark-800">
+                  <div className="relative w-16 h-16 shrink-0 rounded-card overflow-hidden bg-raised">
                     <Image
                       src={item.thumbnailUrl || item.imageUrl}
                       alt={item.title}
@@ -112,10 +113,10 @@ export default function DownloadsPage() {
                     />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-white truncate group-hover:text-neon-blue transition">
+                    <p className="text-sm font-medium text-fg truncate group-hover:text-fg/70 transition">
                       {item.title}
                     </p>
-                    <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+                    <p className="text-xs text-fg-muted flex items-center gap-1 mt-0.5">
                       <Calendar size={12} />
                       {new Date(item.downloadedAt).toLocaleDateString()} •{" "}
                       {new Date(item.downloadedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
@@ -130,18 +131,18 @@ export default function DownloadsPage() {
                 <button
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={page <= 1}
-                  className="p-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 disabled:opacity-30 transition"
+                  className="p-2 rounded-full bg-raised border border-line-strong text-fg-secondary hover:bg-overlay disabled:opacity-30 transition"
                   aria-label="Previous page"
                 >
                   <ChevronLeft size={16} />
                 </button>
-                <span className="text-sm text-slate-400">
+                <span className="text-sm text-fg-muted">
                   Page {page} of {totalPages}
                 </span>
                 <button
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   disabled={page >= totalPages}
-                  className="p-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 disabled:opacity-30 transition"
+                  className="p-2 rounded-full bg-raised border border-line-strong text-fg-secondary hover:bg-overlay disabled:opacity-30 transition"
                   aria-label="Next page"
                 >
                   <ChevronRight size={16} />

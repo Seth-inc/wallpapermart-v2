@@ -4,13 +4,13 @@ import { collectionsService } from "@/lib/services/CollectionsService";
 import { monitoring } from "@/lib/monitoring";
 
 /**
- * POST /api/collections/[id]/wallpapers
+ * POST /api/collections/[slug]/wallpapers
  *
  * Add a wallpaper to a collection. Body: { wallpaperId } — ownership required.
  */
 export async function POST(
   req: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
+  { params }: { params: Promise<{ slug: string }> },
 ) {
   const requestId = req.headers.get("x-request-id") ?? undefined;
   try {
@@ -19,8 +19,8 @@ export async function POST(
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
 
-    const { id } = await params;
-    const collectionId = parseInt(id);
+    const { slug } = await params;
+    const collectionId = parseInt(slug);
     if (!collectionId || collectionId < 1) {
       return NextResponse.json({ error: "Invalid collection id" }, { status: 400 });
     }
@@ -45,19 +45,19 @@ export async function POST(
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    monitoring.reportError(error, { route: "/api/collections/[id]/wallpapers", requestId });
+    monitoring.reportError(error, { route: "/api/collections/[slug]/wallpapers", requestId });
     return NextResponse.json({ error: "Failed to add wallpaper" }, { status: 500 });
   }
 }
 
 /**
- * DELETE /api/collections/[id]/wallpapers
+ * DELETE /api/collections/[slug]/wallpapers
  *
  * Remove a wallpaper from a collection. Body: { wallpaperId } — ownership required.
  */
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
+  { params }: { params: Promise<{ slug: string }> },
 ) {
   const requestId = req.headers.get("x-request-id") ?? undefined;
   try {
@@ -66,8 +66,8 @@ export async function DELETE(
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
 
-    const { id } = await params;
-    const collectionId = parseInt(id);
+    const { slug } = await params;
+    const collectionId = parseInt(slug);
     if (!collectionId || collectionId < 1) {
       return NextResponse.json({ error: "Invalid collection id" }, { status: 400 });
     }
@@ -89,7 +89,7 @@ export async function DELETE(
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    monitoring.reportError(error, { route: "/api/collections/[id]/wallpapers", requestId });
+    monitoring.reportError(error, { route: "/api/collections/[slug]/wallpapers", requestId });
     return NextResponse.json({ error: "Failed to remove wallpaper" }, { status: 500 });
   }
 }

@@ -17,7 +17,14 @@ export async function GET() {
     }
 
     const user = await userService.getUserById(session.id);
-    return NextResponse.json({ user });
+    if (!user) {
+      return NextResponse.json({ user: null });
+    }
+
+    // `hasPassword` lets the client distinguish Google-only accounts and hide
+    // password-confirmation surfaces that don't apply to them.
+    const hasPassword = await userService.hasPassword(session.id);
+    return NextResponse.json({ user: { ...user, hasPassword } });
   } catch (error) {
     monitoring.reportError(error, { route: "/api/auth/me" });
     return NextResponse.json({ user: null });

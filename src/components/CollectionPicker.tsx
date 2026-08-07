@@ -128,7 +128,7 @@ export default function CollectionPicker({ wallpaperId, title }: CollectionPicke
     <>
       <button
         onClick={openPicker}
-        className="flex items-center gap-2 px-4 py-2 rounded-lg border border-white/10 text-slate-300 hover:bg-white/5 transition"
+        className="flex items-center gap-2 px-5 py-2.5 rounded-full border border-line-strong text-fg-secondary hover:bg-white/5 transition"
         aria-label={`Save ${title} to a collection`}
       >
         <Bookmark size={16} />
@@ -142,10 +142,10 @@ export default function CollectionPicker({ wallpaperId, title }: CollectionPicke
             if (e.target === e.currentTarget) setOpen(false);
           }}
         >
-          <div className="w-full max-w-md bg-dark-800 border border-white/10 rounded-2xl shadow-2xl overflow-hidden animate-fade-in-up">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-white/5">
-              <h3 className="text-sm font-semibold text-white">Save to collection</h3>
-              <button onClick={() => setOpen(false)} className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400" aria-label="Close">
+          <div className="w-full max-w-md bg-surface border border-line-strong rounded-panel shadow-2xl overflow-hidden animate-fade-in-up">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-line">
+              <h3 className="text-sm font-semibold text-fg">Save to collection</h3>
+              <button onClick={() => setOpen(false)} className="p-1.5 rounded-lg hover:bg-raised text-fg-muted" aria-label="Close">
                 <X size={18} />
               </button>
             </div>
@@ -153,27 +153,27 @@ export default function CollectionPicker({ wallpaperId, title }: CollectionPicke
             <div className="p-4 max-h-[50vh] overflow-y-auto">
               {error === "signin" ? (
                 <div className="text-center py-8">
-                  <p className="text-sm text-slate-400 mb-4">Sign in to save wallpapers</p>
-                  <Link href="/login" className="btn-primary px-5 py-2.5 rounded-xl text-sm font-medium text-white inline-block">
+                  <p className="text-sm text-fg-secondary mb-4">Sign in to save wallpapers</p>
+                  <Link href="/login" className="btn-primary px-5 py-2.5 rounded-full text-sm font-medium text-white inline-block">
                     Sign In
                   </Link>
                 </div>
               ) : error === "fetch" ? (
                 <div className="text-center py-8">
-                  <p className="text-sm text-slate-400 mb-4">Could not load your collections.</p>
-                  <button onClick={load} className="px-4 py-2 rounded-lg bg-white/5 text-sm text-white hover:bg-white/10">
+                  <p className="text-sm text-fg-secondary mb-4">Could not load your collections.</p>
+                  <button onClick={load} className="px-4 py-2 rounded-lg bg-raised text-sm text-fg hover:bg-overlay">
                     Retry
                   </button>
                 </div>
               ) : loading ? (
                 <div className="space-y-3">
                   {Array.from({ length: 3 }).map((_, i) => (
-                    <div key={i} className="h-12 bg-dark-700 rounded-xl animate-pulse" />
+                    <div key={i} className="h-12 bg-raised rounded-card animate-pulse" />
                   ))}
                 </div>
               ) : collections.length === 0 ? (
                 <div className="text-center py-8">
-                  <p className="text-sm text-slate-400 mb-4">No collections yet — create one below.</p>
+                  <p className="text-sm text-fg-secondary mb-4">No collections yet — create one below.</p>
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -182,20 +182,20 @@ export default function CollectionPicker({ wallpaperId, title }: CollectionPicke
                       key={col.id}
                       onClick={() => toggle(col)}
                       disabled={busyId !== null}
-                      className="w-full flex items-center justify-between px-4 py-3 rounded-xl bg-white/3 border border-white/5 hover:bg-white/8 transition text-left disabled:opacity-60"
+                      className="w-full flex items-center justify-between px-4 py-3 rounded-card bg-surface border border-line hover:bg-raised transition text-left disabled:opacity-60"
                     >
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-white truncate">{col.name}</p>
-                        <p className="text-[11px] text-slate-500">{col.wallpaperCount} wallpapers</p>
+                        <p className="text-sm font-medium text-fg truncate">{col.name}</p>
+                        <p className="text-[11px] text-fg-muted">{col.wallpaperCount} wallpapers</p>
                       </div>
                       {busyId === col.id ? (
-                        <Loader2 size={16} className="animate-spin text-slate-400" />
+                        <Loader2 size={16} className="animate-spin text-fg-muted" />
                       ) : col.contains ? (
-                        <span className="flex items-center gap-1 text-xs text-neon-blue">
+                        <span className="flex items-center gap-1 text-xs text-success">
                           <Check size={14} /> Saved
                         </span>
                       ) : (
-                        <span className="text-xs text-slate-400">Save</span>
+                        <span className="text-xs text-fg-muted">Save</span>
                       )}
                     </button>
                   ))}
@@ -211,22 +211,22 @@ export default function CollectionPicker({ wallpaperId, title }: CollectionPicke
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     placeholder="New collection name"
-                    className="w-full px-3 py-2.5 rounded-lg bg-white/5 border border-white/10 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50"
+                    className="w-full px-3 py-2.5 rounded-lg bg-raised border border-line-strong text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent/50"
                     maxLength={200}
                   />
-                  {createError && <p className="text-xs text-red-400">{createError}</p>}
+                  {createError && <p className="text-xs text-danger">{createError}</p>}
                   <div className="flex gap-2">
                     <button
                       type="submit"
                       disabled={creating || !newName.trim()}
-                      className="flex-1 py-2 rounded-lg bg-neon-blue/90 text-sm font-medium text-white hover:bg-neon-blue disabled:opacity-50"
+                      className="flex-1 py-2 rounded-full bg-fg text-sm font-medium text-[#0a0a0b] hover:bg-fg/90 disabled:opacity-50"
                     >
                       {creating ? "Creating..." : "Create & Save"}
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowCreate(false)}
-                      className="px-4 py-2 rounded-lg bg-white/5 text-sm text-slate-300 hover:bg-white/10"
+                      className="px-4 py-2 rounded-full bg-raised text-sm text-fg-secondary hover:bg-overlay"
                     >
                       Cancel
                     </button>
@@ -238,7 +238,7 @@ export default function CollectionPicker({ wallpaperId, title }: CollectionPicke
                     setShowCreate(true);
                     requestAnimationFrame(() => inputRef.current?.focus());
                   }}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-dashed border-white/15 text-sm text-slate-300 hover:border-neon-blue/40 hover:text-white transition"
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-card border border-dashed border-line-strong text-sm text-fg-secondary hover:border-accent/40 hover:text-fg transition"
                 >
                   <Plus size={16} /> New Collection
                 </button>

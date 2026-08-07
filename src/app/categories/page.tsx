@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import { Grid3X3 } from "lucide-react";
+import PageHeader from "@/components/PageHeader";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 interface Category {
   id: number;
@@ -32,36 +33,35 @@ export default function CategoriesPage() {
   return (
     <div className="min-h-screen">
       <Navbar />
-      <div className="pt-24 pb-8 max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="flex items-center gap-3 mb-2">
-          <Grid3X3 size={24} className="text-neon-blue" />
-          <h1 className="text-3xl font-bold text-white">Categories</h1>
-        </div>
-        <p className="text-slate-400 mb-8">Browse wallpapers by category</p>
+      <div className="pt-14 pb-8 max-w-7xl mx-auto px-4 sm:px-6">
+        <PageHeader
+          eyebrow="Browse"
+          title="Categories"
+          description="Find a mood, a style, a world — start with a theme."
+        />
 
         {loading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 mt-10">
             {Array.from({ length: 12 }).map((_, i) => (
-              <div key={i} className="bg-dark-800 rounded-xl animate-pulse h-40" />
+              <Skeleton key={i} className="rounded-panel h-36" />
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 mt-10">
             {categories.map((cat) => (
               <Link
                 key={cat.id}
                 href={`/search?q=${cat.slug}`}
-                className="group glass rounded-2xl p-6 text-center card-hover relative overflow-hidden"
+                className="group flex flex-col items-center justify-center text-center rounded-panel bg-surface border border-line p-7 card-hover hover:border-line-strong"
               >
-                <div className="absolute inset-0 bg-gradient-to-br from-neon-blue/5 to-neon-purple/5 opacity-0 group-hover:opacity-100 transition-opacity" />
-                <div className="relative z-10">
-                  <div className="text-4xl mb-4">{cat.icon || "🖼️"}</div>
-                  <h3 className="text-base font-semibold text-white mb-1 group-hover:text-neon-blue transition">{cat.name}</h3>
-                  <p className="text-xs text-slate-500 mb-3">{cat.description}</p>
-                  <span className="inline-flex px-3 py-1 rounded-full bg-white/5 text-[10px] text-slate-400 font-medium">
-                    {cat.wallpaperCount} wallpapers
-                  </span>
+                <div className="text-3xl mb-4 group-hover:scale-110 transition-transform duration-300">
+                  {cat.icon || "🖼️"}
                 </div>
+                <p className="text-sm font-medium text-fg">{cat.name}</p>
+                {cat.description && (
+                  <p className="text-[11px] text-fg-muted mt-1 line-clamp-1">{cat.description}</p>
+                )}
+                <p className="spec mt-1.5 text-fg-faint">{cat.wallpaperCount} wallpapers</p>
               </Link>
             ))}
           </div>

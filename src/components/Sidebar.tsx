@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "./AuthProvider";
+import { Avatar } from "@/components/ui/Avatar";
 import {
   Home,
   Compass,
@@ -23,10 +24,29 @@ import {
   Layers,
 } from "lucide-react";
 
-export default function Sidebar() {
+interface SidebarProps {
+  collapsed: boolean;
+  onToggle: () => void;
+}
+
+export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
-  const [collapsed, setCollapsed] = useState(false);
+  const [unread, setUnread] = useState(0);
+
+  // Real unread count — mirrors the Navbar bell.
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/notifications/unread", { credentials: "include" })
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled) setUnread(Number(data.unread) || 0);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user, pathname]);
 
   const handleLogout = async () => {
     await logout();
@@ -34,93 +54,108 @@ export default function Sidebar() {
   };
 
   const mainLinks = [
-    { href: "/", icon: <Home size={20} />, label: "Home" },
-    { href: "/explore", icon: <Compass size={20} />, label: "Explore" },
-    { href: "/trending", icon: <TrendingUp size={20} />, label: "Trending" },
-    { href: "/categories", icon: <Grid3X3 size={20} />, label: "Categories" },
-    { href: "/collections", icon: <Layers size={20} />, label: "Collections" },
-    { href: "/ai-gallery", icon: <Sparkles size={20} />, label: "AI Gallery", highlight: true },
+    { href: "/", icon: <Home size={18} />, label: "Home" },
+    { href: "/explore", icon: <Compass size={18} />, label: "Explore" },
+    { href: "/trending", icon: <TrendingUp size={18} />, label: "Trending" },
+    { href: "/categories", icon: <Grid3X3 size={18} />, label: "Categories" },
+    { href: "/collections", icon: <Layers size={18} />, label: "Collections" },
+    { href: "/ai-gallery", icon: <Sparkles size={18} />, label: "AI Gallery" },
   ];
 
-  const userLinks = user ? [
-    { href: "/notifications", icon: <Bell size={20} />, label: "Notifications", badge: 3 },
-    { href: `/profile/${user.username}`, icon: <User size={20} />, label: "Profile" },
-    { href: "/favorites", icon: <Heart size={20} />, label: "Favorites" },
-    { href: "/saved", icon: <Bookmark size={20} />, label: "Saved" },
-    { href: "/upload", icon: <Upload size={20} />, label: "Upload" },
-    { href: "/settings", icon: <Settings size={20} />, label: "Settings" },
-  ] : [];
+  const userLinks = user
+    ? [
+        { href: "/notifications", icon: <Bell size={18} />, label: "Notifications", badge: unread },
+        { href: `/profile/${user.username}`, icon: <User size={18} />, label: "Profile" },
+        { href: "/favorites", icon: <Heart size={18} />, label: "Favorites" },
+        { href: "/saved", icon: <Bookmark size={18} />, label: "Saved" },
+        { href: "/upload", icon: <Upload size={18} />, label: "Upload" },
+        { href: "/settings", icon: <Settings size={18} />, label: "Settings" },
+      ]
+    : [];
 
-  const adminLinks = user?.isAdmin ? [
-    { href: "/admin", icon: <Shield size={20} />, label: "Admin Panel" },
-  ] : [];
+  const adminLinks = user?.isAdmin
+    ? [{ href: "/admin", icon: <Shield size={18} />, label: "Admin Panel" }]
+    : [];
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
     return pathname === href || pathname.startsWith(href + "/");
   };
 
+  const linkClass = (active: boolean, collapsed: boolean) =>
+    `flex items-center gap-3 px-3.5 py-2 rounded-full text-sm transition-colors ${
+      collapsed ? "justify-center px-0 mx-2" : ""
+    } ${
+      active
+        ? "bg-white/10 text-fg font-medium"
+        : "text-fg-secondary hover:text-fg hover:bg-white/5"
+    }`;
+
   return (
-    <aside className={`fixed left-0 top-16 bottom-0 z-40 glass-strong border-r border-white/5 transition-all duration-300 ${collapsed ? "w-[72px]" : "w-[250px]"} hidden lg:flex flex-col`}>
-      {/* Collapse button */}
+    <aside
+      className={`fixed left-0 top-20 bottom-0 z-40 bg-bg/70 backdrop-blur-xl border-r border-line transition-all duration-300 ${
+        collapsed ? "w-[72px]" : "w-[250px]"
+      } hidden lg:flex flex-col`}
+    >
+      {/* Collapse toggle — always reachable so the sidebar can be restored */}
       <button
-        onClick={() => setCollapsed(!collapsed)}
-        className="absolute -right-3 top-6 w-6 h-6 rounded-full bg-dark-800 border border-white/10 flex items-center justify-center text-slate-400 hover:text-white hover:bg-dark-700 transition-all z-50 shadow-lg"
+        onClick={onToggle}
+        className="absolute -right-3 top-6 z-50 flex h-6 w-6 items-center justify-center rounded-full border border-line bg-raised text-fg-muted shadow-lg transition-all hover:bg-overlay hover:text-fg"
+        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
       >
         {collapsed ? <ChevronRight size={12} /> : <ChevronLeft size={12} />}
       </button>
 
-      <div className="flex-1 overflow-y-auto py-4 px-3 space-y-1">
+      <div className="flex-1 overflow-y-auto py-5 px-3 space-y-0.5">
         {/* Main nav */}
         {mainLinks.map((link) => (
           <Link
             key={link.href}
             href={link.href}
             title={collapsed ? link.label : undefined}
-            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all group ${
-              isActive(link.href)
-                ? "bg-gradient-to-r from-neon-blue/20 to-neon-purple/10 text-white"
-                : link.highlight
-                ? "text-neon-purple hover:bg-neon-purple/10"
-                : "text-slate-400 hover:text-white hover:bg-white/5"
-            }`}
+            className={linkClass(isActive(link.href), collapsed)}
           >
-            <span className={`shrink-0 ${isActive(link.href) ? "text-neon-blue" : ""}`}>{link.icon}</span>
-            {!collapsed && <span className="text-sm font-medium truncate">{link.label}</span>}
-            {link.highlight && !collapsed && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-neon-purple animate-pulse" />}
+            <span className={`shrink-0 ${isActive(link.href) ? "" : "text-fg-muted"}`}>
+              {link.icon}
+            </span>
+            {!collapsed && (
+              <span className="text-sm truncate">
+                {link.label}
+              </span>
+            )}
           </Link>
         ))}
 
         {/* User section */}
         {user && userLinks.length > 0 && (
           <>
-            <div className="my-3 border-t border-white/5" />
-            {!collapsed && <p className="px-3 text-[10px] text-slate-600 uppercase tracking-wider mb-1">Personal</p>}
+            <div className="my-3 border-t border-line" />
+            {!collapsed && (
+              <p className="eyebrow px-4 mb-2 text-fg-faint">
+                Personal
+              </p>
+            )}
             {userLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 title={collapsed ? link.label : undefined}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all ${
-                  isActive(link.href)
-                    ? "bg-gradient-to-r from-neon-blue/20 to-neon-purple/10 text-white"
-                    : "text-slate-400 hover:text-white hover:bg-white/5"
-                }`}
+                className={linkClass(isActive(link.href), collapsed)}
               >
-                <span className={`shrink-0 relative ${isActive(link.href) ? "text-neon-blue" : ""}`}>
+                <span className={`shrink-0 relative ${isActive(link.href) ? "" : "text-fg-muted"}`}>
                   {link.icon}
-                  {link.badge && link.badge > 0 && (
-                    <span className="absolute -top-1 -right-1.5 w-4 h-4 rounded-full bg-red-500 text-[8px] font-bold text-white flex items-center justify-center">
-                      {link.badge}
+                  {(link.badge ?? 0) > 0 && (
+                    <span className="absolute -top-1 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-danger text-[9px] font-bold text-white flex items-center justify-center">
+                      {(link.badge ?? 0) > 9 ? "9+" : link.badge}
                     </span>
                   )}
                 </span>
                 {!collapsed && (
                   <>
-                    <span className="text-sm font-medium truncate">{link.label}</span>
-                    {link.badge && link.badge > 0 && (
-                      <span className="ml-auto px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 text-[10px] font-bold">
-                        {link.badge}
+                    <span className="text-sm truncate">{link.label}</span>
+                    {(link.badge ?? 0) > 0 && (
+                      <span className="ml-auto px-1.5 py-0.5 rounded-full bg-danger/20 text-danger text-[10px] font-bold">
+                        {(link.badge ?? 0) > 9 ? "9+" : link.badge}
                       </span>
                     )}
                   </>
@@ -133,21 +168,23 @@ export default function Sidebar() {
         {/* Admin */}
         {adminLinks.length > 0 && (
           <>
-            <div className="my-3 border-t border-white/5" />
-            {!collapsed && <p className="px-3 text-[10px] text-slate-600 uppercase tracking-wider mb-1">Admin</p>}
+            <div className="my-3 border-t border-line" />
+            {!collapsed && (
+              <p className="eyebrow px-4 mb-2 text-fg-faint">
+                Admin
+              </p>
+            )}
             {adminLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 title={collapsed ? link.label : undefined}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all ${
-                  isActive(link.href)
-                    ? "bg-gradient-to-r from-neon-blue/20 to-neon-purple/10 text-neon-blue"
-                    : "text-neon-blue/70 hover:text-neon-blue hover:bg-neon-blue/10"
-                }`}
+                className={linkClass(isActive(link.href), collapsed)}
               >
-                <span className="shrink-0">{link.icon}</span>
-                {!collapsed && <span className="text-sm font-medium truncate">{link.label}</span>}
+                <span className={`shrink-0 ${isActive(link.href) ? "" : "text-fg-muted"}`}>
+                  {link.icon}
+                </span>
+                {!collapsed && <span className="text-sm truncate">{link.label}</span>}
               </Link>
             ))}
           </>
@@ -155,27 +192,42 @@ export default function Sidebar() {
       </div>
 
       {/* Bottom user card */}
-      <div className="p-3 border-t border-white/5">
+      <div className="p-3 border-t border-line">
         {user ? (
-          <div className={`flex items-center gap-3 p-2.5 rounded-xl hover:bg-white/5 transition ${collapsed ? "justify-center" : ""}`}>
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-neon-blue to-neon-purple flex items-center justify-center text-sm font-bold text-white shrink-0">
-              {(user.displayName || user.username)[0].toUpperCase()}
-            </div>
+          <div
+            className={`flex items-center gap-3 p-2 rounded-full hover:bg-white/5 transition ${
+              collapsed ? "justify-center" : ""
+            }`}
+          >
+            <Avatar
+              src={user.avatar}
+              fallback={(user.displayName || user.username)[0].toUpperCase()}
+              size="md"
+            />
             {!collapsed && (
               <>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-white truncate">{user.displayName || user.username}</p>
-                  <p className="text-[10px] text-slate-500 truncate">@{user.username}</p>
+                  <p className="text-sm font-medium text-fg truncate">
+                    {user.displayName || user.username}
+                  </p>
+                  <p className="spec truncate text-fg-muted">@{user.username}</p>
                 </div>
-                <button onClick={handleLogout} className="p-1.5 rounded-lg hover:bg-white/10 text-slate-500 hover:text-red-400 transition" title="Sign out">
-                  <LogOut size={16} />
+                <button
+                  onClick={handleLogout}
+                  className="p-2 rounded-full hover:bg-white/10 text-fg-muted hover:text-danger transition"
+                  title="Sign out"
+                >
+                  <LogOut size={15} />
                 </button>
               </>
             )}
           </div>
         ) : (
-          <Link href="/login" className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl btn-primary text-white text-sm font-medium ${collapsed ? "px-2" : ""}`}>
-            <User size={18} />
+          <Link
+            href="/login"
+            className={`btn-primary px-5 py-2.5 text-sm w-full ${collapsed ? "px-0" : ""}`}
+          >
+            <User size={16} />
             {!collapsed && "Sign In"}
           </Link>
         )}

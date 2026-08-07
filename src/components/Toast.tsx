@@ -26,16 +26,16 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 const TOAST_STYLES: Record<ToastType, { icon: ReactNode; classes: string }> = {
   success: {
-    icon: <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />,
-    classes: "bg-emerald-500/15 border-emerald-500/30 text-emerald-100",
+    icon: <CheckCircle2 size={16} className="text-success shrink-0" />,
+    classes: "bg-success/15 border-success/30",
   },
   error: {
-    icon: <XCircle size={16} className="text-red-400 shrink-0" />,
-    classes: "bg-red-500/15 border-red-500/30 text-red-100",
+    icon: <XCircle size={16} className="text-danger shrink-0" />,
+    classes: "bg-danger/15 border-danger/30",
   },
   info: {
-    icon: <Info size={16} className="text-neon-blue shrink-0" />,
-    classes: "bg-neon-blue/15 border-neon-blue/30 text-slate-100",
+    icon: <Info size={16} className="text-fg-muted shrink-0" />,
+    classes: "bg-white/5 border-line",
   },
 };
 
@@ -77,7 +77,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           return (
             <div
               key={t.id}
-              className={`pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl text-sm font-medium shadow-2xl shadow-black/50 border backdrop-blur-xl animate-fade-in-up ${style.classes}`}
+              className={`pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-card text-sm font-medium shadow-2xl shadow-black/50 border backdrop-blur-xl animate-fade-in-up ${style.classes}`}
             >
               {style.icon}
               <span className="min-w-0">{t.message}</span>

@@ -63,17 +63,17 @@ export default function DownloadModal({
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/85 backdrop-blur-sm" onClick={onClose} />
 
-      <div className="relative w-full max-w-sm bg-dark-900 rounded-2xl overflow-hidden shadow-2xl border border-white/10 animate-fade-in-up">
+      <div className="relative w-full max-w-sm bg-surface rounded-panel overflow-hidden shadow-2xl border border-line-strong animate-fade-in-up">
         <button
           onClick={onClose}
-          className="absolute top-3 right-3 z-10 p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition"
+          className="absolute top-3 right-3 z-10 p-2 rounded-lg bg-raised hover:bg-overlay text-fg-muted hover:text-fg transition"
           aria-label="Close"
         >
           <X size={16} />
         </button>
 
         {imageUrl && (
-          <div className="relative h-32 bg-dark-800 overflow-hidden">
+          <div className="relative h-32 bg-raised overflow-hidden">
             <Image
               src={imageUrl}
               alt={wallpaperTitle}
@@ -81,20 +81,20 @@ export default function DownloadModal({
               sizes="384px"
               className="object-cover opacity-60"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-dark-900 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-surface to-transparent" />
           </div>
         )}
 
         <div className="p-6">
-          <h3 className="text-base font-semibold text-white mb-1 pr-8 line-clamp-1">
+          <h3 className="text-base font-semibold text-fg mb-1 pr-8 line-clamp-1">
             {wallpaperTitle}
           </h3>
           <div className="flex items-center gap-2 mb-6">
-            {resolution && <p className="text-xs text-slate-500">{resolution}</p>}
+            {resolution && <p className="text-xs text-fg-muted">{resolution}</p>}
             {format && (
               <>
-                <span className="text-slate-700">•</span>
-                <p className="text-xs text-slate-500 uppercase">{format}</p>
+                <span className="text-fg-faint">•</span>
+                <p className="text-xs text-fg-muted uppercase">{format}</p>
               </>
             )}
           </div>
@@ -102,12 +102,12 @@ export default function DownloadModal({
           <button
             onClick={handleDownload}
             disabled={downloaded}
-            className="w-full py-3.5 rounded-xl bg-gradient-to-r from-neon-blue to-neon-purple text-white font-semibold flex items-center justify-center gap-2 hover:opacity-90 transition shadow-lg shadow-neon-blue/20 disabled:opacity-60"
+            className="w-full py-3.5 rounded-full btn-primary text-white font-semibold flex items-center justify-center gap-2 shadow-lg shadow-black/30 disabled:opacity-60"
           >
             {downloaded ? <Check size={18} /> : <Download size={18} />}
             {downloaded ? "Download Started" : "Download Now"}
           </button>
-          <p className="text-center text-[10px] text-slate-600 mt-3">
+          <p className="text-center text-[10px] text-fg-faint mt-3">
             Free • High Quality • No Watermarks
           </p>
         </div>

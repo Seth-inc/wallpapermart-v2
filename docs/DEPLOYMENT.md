@@ -9,9 +9,23 @@ WallpaperMart deploys as a standard Next.js 16 app. Three facts shape every depl
 ## Option A — Vercel
 
 1. Push the repo to GitHub and import it in Vercel.
-2. Add the environment variables from [ENV_VARS.md](./ENV_VARS.md) (all of `DATABASE_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_SITE_URL`, plus R2 and AI keys). The build framework is Next.js 16, automatically detected.
+2. Add the environment variables from [ENV_VARS.md](./ENV_VARS.md) (all of `DATABASE_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_SITE_URL`, `CRON_SECRET`, plus R2 and AI keys). The build framework is Next.js 16, automatically detected.
 3. **Set a release/migration step.** Recommended: a GitHub Action that runs `npm run db:migrate:node` before Vercel deploys, or a prebuild hook in Vercel. Vercel's filesystem is ephemeral — this is fine, the migration just needs a network path to the database.
 4. Deploy. Set `DEPLOYMENT_VERSION` / `COMMIT_SHA` if you want them in `/api/health`.
+
+### Daily AI generation cron
+
+`vercel.json` defines the daily scheduler invocation (currently `17 0 * * *` UTC, once per day — the maximum a Hobby plan allows):
+
+```json
+{
+  "crons": [
+    { "path": "/api/admin/scheduler", "schedule": "17 0 * * *" }
+  ]
+}
+```
+
+Vercel Cron calls the path with an HTTP **GET** and attaches `x-vercel-cron-schedule`. The scheduler route runs the daily generation/cleanup cycle when it sees that header **and** a matching `Authorization: Bearer <CRON_SECRET>` (the secret must be set as a Vercel project env var). Admin-session requests keep working for manual dashboard runs. On Hobby, invocations may land anywhere within the scheduled hour — the scheduler is reconciliation-based (DB job queue, `SKIP LOCKED`), so a missed or duplicate run is safe.
 
 Notes:
 
@@ -63,8 +77,8 @@ The image pre-creates `/app/public/uploads` owned by the `nextjs` user so the na
 ## After deploy
 
 - Hit `/api/health` — expect `status: "ok"` with `checks: { db, storage, aiProviders, config }`.
-- Bootstrap the first admin via `POST /api/bootstrap` with the `x-bootstrap-secret` header (or do it before going live).
-- Configure a cron or scheduled hit to `POST /api/admin/scheduler` to run the daily AI generation cycle (see [OPERATIONS.md](./OPERATIONS.md)).
+- Bootstrap the first admin via `POST /api/seed` with the `x-bootstrap-secret` header (or do it before going live).
+- The daily AI generation cycle is handled by the Vercel cron defined in `vercel.json` (see above). On non-Vercel hosts, trigger it with a scheduled `POST /api/admin/scheduler` (admin session) or GET with the cron bearer header (see [OPERATIONS.md](./OPERATIONS.md)).
 
 ## Switching storage providers
 

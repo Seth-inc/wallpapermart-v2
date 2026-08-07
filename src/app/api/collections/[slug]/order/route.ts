@@ -4,7 +4,7 @@ import { collectionsService } from "@/lib/services/CollectionsService";
 import { monitoring } from "@/lib/monitoring";
 
 /**
- * PUT /api/collections/[id]/order
+ * PUT /api/collections/[slug]/order
  *
  * Reorder the wallpapers within a collection.
  * Body: { wallpaperIds: number[] } — must be a permutation of the current
@@ -12,7 +12,7 @@ import { monitoring } from "@/lib/monitoring";
  */
 export async function PUT(
   req: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
+  { params }: { params: Promise<{ slug: string }> },
 ) {
   const requestId = req.headers.get("x-request-id") ?? undefined;
   try {
@@ -21,8 +21,8 @@ export async function PUT(
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
 
-    const { id } = await params;
-    const collectionId = parseInt(id);
+    const { slug } = await params;
+    const collectionId = parseInt(slug);
     if (!collectionId || collectionId < 1) {
       return NextResponse.json({ error: "Invalid collection id" }, { status: 400 });
     }
@@ -47,7 +47,7 @@ export async function PUT(
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    monitoring.reportError(error, { route: "/api/collections/[id]/order", requestId });
+    monitoring.reportError(error, { route: "/api/collections/[slug]/order", requestId });
     return NextResponse.json({ error: "Failed to reorder collection" }, { status: 500 });
   }
 }

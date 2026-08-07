@@ -14,6 +14,7 @@ import { eq, and, ne, inArray, or, asc, desc, sql } from "drizzle-orm";
 import { storage } from "@/lib/storage";
 import { monitoring } from "@/lib/monitoring";
 import bcrypt from "bcryptjs";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 
 export interface PublicUser {
   id: number;
@@ -24,9 +25,17 @@ export interface PublicUser {
   coverImage: string | null;
   bio: string | null;
   isAdmin: boolean;
+  emailVerified: boolean;
   totalUploads: number;
   totalDownloads: number;
   createdAt: string;
+}
+
+/** Identity fields returned by Google OAuth userinfo. */
+export interface GoogleProfile {
+  googleId: string;
+  email: string;
+  name?: string | null;
 }
 
 export interface UpdateProfileInput {
@@ -45,6 +54,7 @@ const publicSelect = {
   coverImage: users.coverImage,
   bio: users.bio,
   isAdmin: users.isAdmin,
+  emailVerified: users.emailVerified,
   totalUploads: users.totalUploads,
   totalDownloads: users.totalDownloads,
   createdAt: users.createdAt,
@@ -60,6 +70,7 @@ type PublicRow = {
   coverImage: string | null;
   bio: string | null;
   isAdmin: boolean;
+  emailVerified: boolean;
   totalUploads: number;
   totalDownloads: number;
   createdAt: Date;
@@ -170,6 +181,7 @@ export class UserService {
         coverImage: users.coverImage,
         bio: users.bio,
         isAdmin: users.isAdmin,
+        emailVerified: users.emailVerified,
         totalUploads: users.totalUploads,
         totalDownloads: users.totalDownloads,
         createdAt: users.createdAt,
@@ -353,8 +365,227 @@ export class UserService {
   }
 
   /**
+   * True when the user has a password (as opposed to a Google-only account).
+   */
+  async hasPassword(userId: number): Promise<boolean> {
+    const [user] = await db
+      .select({ passwordHash: users.passwordHash })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    return Boolean(user?.passwordHash);
+  }
+
+  /**
+   * Find or create a user for a Google OAuth identity.
+   *
+   * 1. Existing user linked to this Google account → return it.
+   * 2. Password account with the same email → link the Google ID and mark the
+   *    email verified (Google already confirmed the address).
+   * 3. Otherwise → create a new account with no password, derived username,
+   *    and the email pre-verified.
+   */
+  async findOrCreateGoogleUser(profile: GoogleProfile): Promise<PublicUser> {
+    const email = profile.email.toLowerCase().trim();
+
+    const [byGoogleId] = await db
+      .select(publicSelect)
+      .from(users)
+      .where(eq(users.googleId, profile.googleId))
+      .limit(1);
+    if (byGoogleId) return toPublic(byGoogleId);
+
+    const [byEmail] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1);
+    if (byEmail) {
+      const [linked] = await db
+        .update(users)
+        .set({ googleId: profile.googleId, emailVerified: true, updatedAt: new Date() })
+        .where(eq(users.id, byEmail.id))
+        .returning(publicSelect);
+      if (linked) return toPublic(linked);
+    }
+
+    const base =
+      (profile.name || email.split("@")[0] || "user")
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "")
+        .slice(0, 20) || "user";
+    const username = await this.uniqueUsername(base);
+
+    const [created] = await db
+      .insert(users)
+      .values({
+        email,
+        username,
+        googleId: profile.googleId,
+        passwordHash: null,
+        emailVerified: true,
+        displayName: profile.name || username,
+        isAdmin: false,
+      })
+      .returning(publicSelect);
+
+    return toPublic(created);
+  }
+
+  /**
+   * Generate a new email-verification token (24h expiry) and persist it.
+   * Returns the raw token — the caller decides how to deliver it.
+   */
+  async generateVerificationToken(userId: number): Promise<string> {
+    const token = randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await db
+      .update(users)
+      .set({ verificationToken: token, verificationTokenExpiresAt: expiresAt })
+      .where(eq(users.id, userId));
+    return token;
+  }
+
+  /**
+   * Redeem a verification token: constant-time match against the stored token,
+   * reject if expired, then mark the email verified and clear the token.
+   * Returns false for any invalid/expired/missing token.
+   */
+  async verifyEmailToken(token: string): Promise<boolean> {
+    if (!token) return false;
+
+    const [user] = await db
+      .select({
+        id: users.id,
+        verificationToken: users.verificationToken,
+        verificationTokenExpiresAt: users.verificationTokenExpiresAt,
+      })
+      .from(users)
+      .where(eq(users.verificationToken, token))
+      .limit(1);
+    if (!user?.verificationToken) return false;
+
+    // Both sides are the same hex field, so lengths match unless tampered.
+    const a = Buffer.from(user.verificationToken, "utf8");
+    const b = Buffer.from(token, "utf8");
+    if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
+
+    if (
+      user.verificationTokenExpiresAt &&
+      user.verificationTokenExpiresAt.getTime() < Date.now()
+    ) {
+      return false;
+    }
+
+    await db
+      .update(users)
+      .set({
+        emailVerified: true,
+        verificationToken: null,
+        verificationTokenExpiresAt: null,
+      })
+      .where(eq(users.id, user.id));
+
+    return true;
+  }
+
+  /**
+   * Generate a one-time password-reset token (1h expiry) for the account that
+   * owns `email`. Returns null when no such account exists or the account has
+   * no password (Google-only) — callers must treat null the same as success to
+   * avoid leaking which addresses are registered.
+   */
+  async generatePasswordResetToken(email: string): Promise<string | null> {
+    const normalized = email.toLowerCase().trim();
+    const [user] = await db
+      .select({ id: users.id, passwordHash: users.passwordHash })
+      .from(users)
+      .where(eq(users.email, normalized))
+      .limit(1);
+    if (!user?.passwordHash) return null; // no account, or Google-only account
+
+    const token = randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+    await db
+      .update(users)
+      .set({ passwordResetToken: token, passwordResetTokenExpiresAt: expiresAt })
+      .where(eq(users.id, user.id));
+    return token;
+  }
+
+  /**
+   * Redeem a password-reset token: constant-time match, reject if expired,
+   * then set the new password hash and clear the token. Returns false for any
+   * invalid/expired/missing token.
+   */
+  async resetPasswordWithToken(token: string, newPassword: string): Promise<boolean> {
+    if (!token) return false;
+
+    const [user] = await db
+      .select({
+        id: users.id,
+        passwordResetToken: users.passwordResetToken,
+        passwordResetTokenExpiresAt: users.passwordResetTokenExpiresAt,
+      })
+      .from(users)
+      .where(eq(users.passwordResetToken, token))
+      .limit(1);
+    if (!user?.passwordResetToken) return false;
+
+    const a = Buffer.from(user.passwordResetToken, "utf8");
+    const b = Buffer.from(token, "utf8");
+    if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
+
+    if (
+      user.passwordResetTokenExpiresAt &&
+      user.passwordResetTokenExpiresAt.getTime() < Date.now()
+    ) {
+      return false;
+    }
+
+    const hash = await bcrypt.hash(newPassword, 10);
+    await db
+      .update(users)
+      .set({
+        passwordHash: hash,
+        passwordResetToken: null,
+        passwordResetTokenExpiresAt: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, user.id));
+
+    return true;
+  }
+
+  /**
+   * Derive an unused username from a base slug by appending random hex when
+   * the base is taken.
+   */
+  private async uniqueUsername(base: string): Promise<string> {
+    const [taken] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.username, base))
+      .limit(1);
+    if (!taken) return base;
+
+    for (let i = 0; i < 5; i++) {
+      const candidate = `${base}${randomBytes(4).toString("hex")}`.slice(0, 100);
+      const [occupied] = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.username, candidate))
+        .limit(1);
+      if (!occupied) return candidate;
+    }
+
+    throw new Error("Could not generate a unique username");
+  }
+
+  /**
    * Verify the user's password, then permanently delete their account.
-   * Returns false when the password is wrong or the user no longer exists.
+   * Returns false when the password is wrong, the user no longer exists, or
+   * the account has no password (Google-only).
    */
   async verifyAndDeleteAccount(userId: number, password: string): Promise<boolean> {
     const [user] = await db
@@ -363,6 +594,7 @@ export class UserService {
       .where(eq(users.id, userId))
       .limit(1);
     if (!user) return false;
+    if (!user.passwordHash) return false; // Google-only account — no password
 
     const valid = await bcrypt.compare(password, user.passwordHash);
     if (!valid) return false;

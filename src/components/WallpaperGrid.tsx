@@ -1,6 +1,8 @@
 "use client";
 
+import { Search } from "lucide-react";
 import WallpaperCard from "./WallpaperCard";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 interface Wallpaper {
   id: number;
@@ -21,10 +23,11 @@ interface Wallpaper {
 export default function WallpaperGrid({ wallpapers }: { wallpapers: Wallpaper[] }) {
   if (wallpapers.length === 0) {
     return (
-      <div className="text-center py-20">
-        <p className="text-slate-400 text-lg">No wallpapers found</p>
-        <p className="text-slate-500 text-sm mt-2">Try a different search or category</p>
-      </div>
+      <EmptyState
+        icon={<Search size={24} />}
+        title="No wallpapers found"
+        description="Try a different search or category."
+      />
     );
   }
 

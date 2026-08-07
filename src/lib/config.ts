@@ -133,6 +133,24 @@ export function validateConfig(): ConfigValidation {
     warnings.push("No AI provider API keys configured — AI generation will be unavailable");
   }
 
+  const googleClientId = process.env.GOOGLE_CLIENT_ID;
+  const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  if (googleClientId && googleClientSecret) {
+    // configured — no-op
+  } else if (googleClientId || googleClientSecret) {
+    warnings.push("Only one of GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET is set — Google sign-in is misconfigured");
+  } else {
+    warnings.push("Google sign-in is not configured — the Google buttons will redirect with an error");
+  }
+
+  if (!process.env.RESEND_API_KEY) {
+    warnings.push("RESEND_API_KEY is not set — email verification links are logged to the server instead of sent");
+  }
+
+  if (!process.env.CRON_SECRET) {
+    warnings.push("CRON_SECRET is not set — Vercel cron invocations for the daily scheduler will be rejected");
+  }
+
   const priority = listFromEnv("AI_PROVIDER_PRIORITY");
   for (const name of priority) {
     if (!KNOWN_AI_PROVIDERS.has(name)) {

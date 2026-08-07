@@ -20,6 +20,10 @@ import {
   KeyRound,
   ImageIcon,
   Upload,
+  BadgeCheck,
+  Info,
+  Send,
+  AlertCircle,
 } from "lucide-react";
 
 type ImageKind = "avatar" | "cover";
@@ -28,6 +32,11 @@ const settingsSections = [
   { id: "profile", label: "Edit Profile", icon: <User size={18} />, desc: "Photo, cover, and bio" },
   { id: "account", label: "Account", icon: <Shield size={18} />, desc: "Email, password, and account deletion" },
 ];
+
+const labelClass = "text-[11px] font-mono uppercase tracking-[0.16em] text-fg-muted mb-1.5 block";
+const inputClass =
+  "w-full px-4 py-3 rounded-card bg-raised border border-line-strong text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent/50 transition";
+const hintClass = "text-[10px] text-fg-faint mt-1";
 
 export default function SettingsPage() {
   const { user, loading: authLoading, logout, refreshUser } = useAuth();
@@ -61,7 +70,13 @@ export default function SettingsPage() {
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyMessage, setVerifyMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
   const loading = authLoading;
+  // Google-only accounts have no password (set from /api/auth/me).
+  const isGoogleUser = Boolean(user && !user.hasPassword);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -76,6 +91,13 @@ export default function SettingsPage() {
       setEmail(user.email || "");
     }
   }, [user, authLoading, router]);
+
+  // Count down the resend cooldown once per second.
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
 
   const handleSaveProfile = async () => {
     setSavingProfile(true);
@@ -222,13 +244,43 @@ export default function SettingsPage() {
     window.location.href = "/";
   };
 
+  const handleSendVerification = async () => {
+    setVerifyBusy(true);
+    setVerifyMessage(null);
+    try {
+      const res = await fetch("/api/auth/verify/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const devUrl = data.devUrl as string | undefined;
+        setVerifyMessage({
+          ok: true,
+          text:
+            data.devMode && devUrl
+              ? `Verification link (dev mode): ${devUrl}`
+              : "Verification email sent. Check your inbox.",
+        });
+        // Throttle repeat requests so the button can't be hammered.
+        setResendCooldown(30);
+      } else {
+        setVerifyMessage({ ok: false, text: data.error || "Failed to send verification email" });
+      }
+    } catch {
+      setVerifyMessage({ ok: false, text: "Connection error. Please try again." });
+    }
+    setVerifyBusy(false);
+  };
+
   if (loading) {
     return (
       <AppLayout showFooter={false}>
         <div className="max-w-4xl mx-auto px-4 py-8">
           <div className="animate-pulse space-y-4">
-            <div className="h-8 bg-dark-800 rounded w-1/4" />
-            <div className="h-64 bg-dark-800 rounded-2xl" />
+            <div className="h-8 bg-raised rounded w-1/4" />
+            <div className="h-64 bg-raised rounded-panel" />
           </div>
         </div>
       </AppLayout>
@@ -240,17 +292,17 @@ export default function SettingsPage() {
       <div className="max-w-4xl mx-auto px-4 py-8">
         {/* Header */}
         <div className="flex items-center gap-4 mb-8">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-neon-blue to-neon-purple flex items-center justify-center">
-            <Settings size={24} className="text-white" />
+          <div className="w-12 h-12 rounded-card bg-surface border border-line flex items-center justify-center">
+            <Settings size={24} className="text-accent" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-white">Settings</h1>
-            <p className="text-sm text-slate-500">Manage your account and preferences</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-fg">Settings</h1>
+            <p className="text-sm text-fg-muted">Manage your account and preferences</p>
           </div>
         </div>
 
         {imageError && (
-          <div className="mb-6 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/30 text-sm text-red-400">
+          <div className="mb-6 px-4 py-3 rounded-card bg-danger/10 border border-danger/25 text-sm text-danger">
             {imageError}
           </div>
         )}
@@ -258,29 +310,30 @@ export default function SettingsPage() {
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
           {/* Sidebar */}
           <div className="lg:col-span-1">
-            <nav className="glass rounded-2xl p-2 space-y-1">
+            <nav className="glass rounded-panel p-2 space-y-1">
               {settingsSections.map((section) => (
                 <button
                   key={section.id}
                   onClick={() => setActiveSection(section.id)}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-left transition ${
+                  aria-current={activeSection === section.id ? "page" : undefined}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-card text-left transition ${
                     activeSection === section.id
-                      ? "bg-gradient-to-r from-neon-blue/20 to-neon-purple/10 text-white"
-                      : "text-slate-400 hover:text-white hover:bg-white/5"
+                      ? "bg-fg text-[#0a0a0b]"
+                      : "text-fg-muted hover:text-fg hover:bg-white/5"
                   }`}
                 >
-                  <span className={activeSection === section.id ? "text-neon-blue" : ""}>
+                  <span className={activeSection === section.id ? "text-[#0a0a0b]/60" : ""}>
                     {section.icon}
                   </span>
                   <span className="text-sm font-medium">{section.label}</span>
                 </button>
               ))}
 
-              <div className="border-t border-white/5 my-2" />
+              <div className="border-t border-line my-2" />
 
               <button
                 onClick={handleLogout}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-left text-red-400 hover:bg-red-500/10 transition"
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-card text-left text-danger hover:bg-danger/10 transition"
               >
                 <LogOut size={18} />
                 <span className="text-sm font-medium">Sign Out</span>
@@ -290,20 +343,20 @@ export default function SettingsPage() {
 
           {/* Content */}
           <div className="lg:col-span-3">
-            <div className="glass rounded-2xl p-6">
+            <div className="glass rounded-panel p-6">
               {/* Profile Section */}
               {activeSection === "profile" && (
                 <div className="space-y-6">
                   <div>
-                    <h2 className="text-lg font-semibold text-white mb-1">Edit Profile</h2>
-                    <p className="text-sm text-slate-500">Your photo, cover, and bio — visible to everyone</p>
+                    <h2 className="text-lg font-semibold text-fg mb-1">Edit Profile</h2>
+                    <p className="text-sm text-fg-muted">Your photo, cover, and bio — visible to everyone</p>
                   </div>
 
                   {/* Avatar */}
                   <div className="flex items-center gap-6">
                     <div className="relative">
-                      <div className="w-24 h-24 rounded-2xl bg-gradient-to-br from-neon-blue to-neon-purple p-0.5">
-                        <div className="w-full h-full rounded-xl bg-dark-900 overflow-hidden flex items-center justify-center text-3xl font-bold text-white">
+                      <div className="w-24 h-24 rounded-card bg-gradient-to-br from-raised via-raised to-overlay p-0.5">
+                        <div className="w-full h-full rounded-card bg-surface overflow-hidden flex items-center justify-center text-3xl font-bold text-fg">
                           {user?.avatar ? (
                             <Image src={user.avatar} alt="Profile photo" width={96} height={96} className="w-full h-full object-cover" />
                           ) : (
@@ -312,19 +365,19 @@ export default function SettingsPage() {
                         </div>
                       </div>
                       {imageBusy === "avatar" && (
-                        <div className="absolute -bottom-2 -right-2 w-8 h-8 rounded-lg bg-neon-blue flex items-center justify-center text-white">
+                        <div className="absolute -bottom-2 -right-2 w-8 h-8 rounded-lg bg-fg flex items-center justify-center text-[#0a0a0b]">
                           <Loader2 size={14} className="animate-spin" />
                         </div>
                       )}
                     </div>
                     <div>
-                      <p className="text-sm text-white font-medium mb-1">Profile Photo</p>
-                      <p className="text-xs text-slate-500 mb-2">JPG, PNG or WebP. Max 5MB.</p>
+                      <p className="text-sm text-fg font-medium mb-1">Profile Photo</p>
+                      <p className="text-xs text-fg-muted mb-2">JPG, PNG or WebP. Max 5MB.</p>
                       <div className="flex gap-3">
                         <button
                           onClick={() => avatarInputRef.current?.click()}
                           disabled={imageBusy === "avatar"}
-                          className="inline-flex items-center gap-1.5 text-xs text-neon-blue hover:underline disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 text-xs text-fg-secondary hover:text-fg hover:underline disabled:opacity-50"
                         >
                           <Camera size={13} /> Change photo
                         </button>
@@ -332,7 +385,7 @@ export default function SettingsPage() {
                           <button
                             onClick={() => removeImage("avatar")}
                             disabled={imageBusy === "avatar"}
-                            className="text-xs text-slate-400 hover:text-red-400 hover:underline disabled:opacity-50"
+                            className="text-xs text-fg-muted hover:text-danger hover:underline disabled:opacity-50"
                           >
                             Remove
                           </button>
@@ -354,21 +407,21 @@ export default function SettingsPage() {
 
                   {/* Cover */}
                   <div className="flex items-center gap-6">
-                    <div className="relative w-40 h-20 rounded-xl overflow-hidden bg-dark-800 flex items-center justify-center">
+                    <div className="relative w-40 h-20 rounded-card overflow-hidden bg-raised flex items-center justify-center">
                       {user?.coverImage ? (
                         <Image src={user.coverImage} alt="Cover photo" fill sizes="160px" className="object-cover" />
                       ) : (
-                        <ImageIcon size={20} className="text-slate-600" />
+                        <ImageIcon size={20} className="text-fg-faint" />
                       )}
                     </div>
                     <div>
-                      <p className="text-sm text-white font-medium mb-1">Cover Image</p>
-                      <p className="text-xs text-slate-500 mb-2">JPG, PNG or WebP. Max 10MB.</p>
+                      <p className="text-sm text-fg font-medium mb-1">Cover Image</p>
+                      <p className="text-xs text-fg-muted mb-2">JPG, PNG or WebP. Max 10MB.</p>
                       <div className="flex gap-3">
                         <button
                           onClick={() => coverInputRef.current?.click()}
                           disabled={imageBusy === "cover"}
-                          className="inline-flex items-center gap-1.5 text-xs text-neon-blue hover:underline disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 text-xs text-fg-secondary hover:text-fg hover:underline disabled:opacity-50"
                         >
                           <Upload size={13} /> {user?.coverImage ? "Change cover" : "Upload cover"}
                         </button>
@@ -376,7 +429,7 @@ export default function SettingsPage() {
                           <button
                             onClick={() => removeImage("cover")}
                             disabled={imageBusy === "cover"}
-                            className="text-xs text-slate-400 hover:text-red-400 hover:underline disabled:opacity-50"
+                            className="text-xs text-fg-muted hover:text-danger hover:underline disabled:opacity-50"
                           >
                             Remove
                           </button>
@@ -399,47 +452,47 @@ export default function SettingsPage() {
                   {/* Form fields */}
                   <div className="space-y-4">
                     <div>
-                      <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">Display Name</label>
+                      <label className={labelClass}>Display Name</label>
                       <input
                         type="text"
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
                         maxLength={150}
-                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 transition"
+                        className={inputClass}
                         placeholder="Your display name"
                       />
                     </div>
 
                     <div>
-                      <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">Username</label>
+                      <label className={labelClass}>Username</label>
                       <div className="relative">
-                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">@</span>
+                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-fg-faint">@</span>
                         <input
                           type="text"
                           value={user?.username || ""}
                           disabled
-                          className="w-full pl-10 pr-4 py-3 bg-white/3 border border-white/5 rounded-xl text-sm text-slate-500 cursor-not-allowed"
+                          className="w-full pl-10 pr-4 py-3 bg-overlay border border-line rounded-card text-sm text-fg-faint cursor-not-allowed"
                         />
                       </div>
-                      <p className="text-[10px] text-slate-600 mt-1">Username cannot be changed</p>
+                      <p className={hintClass}>Username cannot be changed</p>
                     </div>
 
                     <div>
-                      <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">Bio</label>
+                      <label className={labelClass}>Bio</label>
                       <textarea
                         value={bio}
                         onChange={(e) => setBio(e.target.value)}
                         rows={4}
                         maxLength={160}
-                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 transition resize-none"
+                        className={`${inputClass} resize-none`}
                         placeholder="Tell us about yourself..."
                       />
-                      <p className="text-[10px] text-slate-600 mt-1 text-right">{bio.length}/160</p>
+                      <p className={`${hintClass} text-right`}>{bio.length}/160</p>
                     </div>
                   </div>
 
                   {profileError && (
-                    <p className="text-sm text-red-400">{profileError}</p>
+                    <p className="text-sm text-danger">{profileError}</p>
                   )}
 
                   {/* Save button */}
@@ -447,7 +500,7 @@ export default function SettingsPage() {
                     <button
                       onClick={handleSaveProfile}
                       disabled={savingProfile}
-                      className="btn-primary px-6 py-2.5 rounded-xl text-white font-medium flex items-center gap-2 disabled:opacity-50"
+                      className="btn-primary px-6 py-2.5 rounded-full text-white font-medium flex items-center gap-2 disabled:opacity-50"
                     >
                       {savingProfile ? (
                         <Loader2 size={16} className="animate-spin" />
@@ -466,124 +519,196 @@ export default function SettingsPage() {
               {activeSection === "account" && (
                 <div className="space-y-8">
                   <div>
-                    <h2 className="text-lg font-semibold text-white mb-1">Account Settings</h2>
-                    <p className="text-sm text-slate-500">Email, password, and account security</p>
+                    <h2 className="text-lg font-semibold text-fg mb-1">Account Settings</h2>
+                    <p className="text-sm text-fg-muted">Email, password, and account security</p>
+                  </div>
+
+                  {/* Email Verification */}
+                  <div className="border-t border-line pt-6 space-y-3">
+                    <h3 className="text-sm font-semibold text-fg flex items-center gap-2">
+                      <BadgeCheck size={15} className={user?.emailVerified ? "text-success" : "text-fg-muted"} /> Email Verification
+                    </h3>
+                    {user?.emailVerified ? (
+                      <div className="flex items-center gap-3 px-4 py-3 rounded-card bg-success/10 border border-success/25">
+                        <BadgeCheck size={18} className="text-success shrink-0" />
+                        <div>
+                          <p className="text-sm text-success font-medium">Email verified</p>
+                          <p className="text-xs text-fg-muted">{user.email}</p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="px-4 py-3 rounded-card bg-warning/10 border border-warning/25 space-y-3">
+                        <div className="flex items-start gap-3">
+                          <AlertCircle size={18} className="text-warning shrink-0 mt-0.5" />
+                          <div>
+                            <p className="text-sm text-warning font-medium">Email not verified</p>
+                            <p className="text-xs text-fg-muted">
+                              Verify {user?.email} to secure your account and receive updates on your uploads.
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={handleSendVerification}
+                          disabled={verifyBusy || resendCooldown > 0}
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-raised border border-line-strong text-sm text-fg hover:bg-overlay transition disabled:opacity-50"
+                        >
+                          {verifyBusy ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                          {verifyBusy
+                            ? "Sending..."
+                            : resendCooldown > 0
+                              ? `Resend in ${resendCooldown}s`
+                              : "Send verification email"}
+                        </button>
+                        {verifyMessage && (
+                          <p className={`text-xs break-all ${verifyMessage.ok ? "text-success" : "text-danger"}`}>
+                            {verifyMessage.text}
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Email */}
+                  {isGoogleUser ? (
+                    <div className="flex items-start gap-3 px-4 py-3 rounded-card bg-surface border border-line">
+                      <Info size={16} className="text-fg-muted shrink-0 mt-0.5" />
+                      <p className="text-xs text-fg-muted">
+                        Signed in with Google — {email} is managed by your Google account. To change it, update your
+                        email in Google.
+                      </p>
+                    </div>
+                  ) : (
                   <div className="space-y-3">
                     <div>
-                      <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">Email Address</label>
+                      <label className={labelClass}>Email Address</label>
                       <div className="relative">
-                        <Mail size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
+                        <Mail size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-fg-muted" />
                         <input
                           type="email"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
-                          className="w-full pl-11 pr-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 transition"
+                          className="w-full pl-11 pr-4 py-3 rounded-card bg-raised border border-line-strong text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent/50 transition"
                         />
                       </div>
                     </div>
                     <div>
-                      <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">Current Password</label>
+                      <label className={labelClass}>Current Password</label>
                       <input
                         type="password"
                         value={emailPassword}
                         onChange={(e) => setEmailPassword(e.target.value)}
-                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 transition"
+                        className={inputClass}
                         placeholder="Enter your current password"
                       />
                     </div>
                     {emailMessage && (
-                      <p className={`text-sm ${emailMessage.ok ? "text-green-400" : "text-red-400"}`}>
+                      <p className={`text-sm ${emailMessage.ok ? "text-success" : "text-danger"}`}>
                         {emailMessage.text}
                       </p>
                     )}
                     <button
                       onClick={handleEmailChange}
                       disabled={emailBusy || !emailPassword || !email}
-                      className="btn-primary px-5 py-2.5 rounded-xl text-white font-medium flex items-center gap-2 disabled:opacity-50"
+                      className="btn-primary px-5 py-2.5 rounded-full text-white font-medium flex items-center gap-2 disabled:opacity-50"
                     >
                       {emailBusy ? <Loader2 size={16} className="animate-spin" /> : <Mail size={16} />}
                       {emailBusy ? "Updating..." : "Update Email"}
                     </button>
                   </div>
+                  )}
 
                   {/* Password */}
-                  <div className="border-t border-white/5 pt-6 space-y-3">
-                    <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                      <KeyRound size={15} className="text-neon-blue" /> Change Password
+                  {isGoogleUser ? (
+                    <div className="border-t border-line pt-6 flex items-start gap-3">
+                      <BadgeCheck size={16} className="text-accent shrink-0 mt-0.5" />
+                      <p className="text-xs text-fg-muted">
+                        Signed in with Google — this account has no password.
+                      </p>
+                    </div>
+                  ) : (
+                  <div className="border-t border-line pt-6 space-y-3">
+                    <h3 className="text-sm font-semibold text-fg flex items-center gap-2">
+                      <KeyRound size={15} className="text-fg-muted" /> Change Password
                     </h3>
                     <div>
-                      <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">Current Password</label>
+                      <label className={labelClass}>Current Password</label>
                       <input
                         type="password"
                         value={currentPassword}
                         onChange={(e) => setCurrentPassword(e.target.value)}
-                        className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 transition"
+                        className={inputClass}
                         placeholder="Current password"
                       />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">New Password</label>
+                        <label className={labelClass}>New Password</label>
                         <input
                           type="password"
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
-                          className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 transition"
+                          className={inputClass}
                           placeholder="At least 12 characters"
                         />
                       </div>
                       <div>
-                        <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">Confirm New Password</label>
+                        <label className={labelClass}>Confirm New Password</label>
                         <input
                           type="password"
                           value={confirmPassword}
                           onChange={(e) => setConfirmPassword(e.target.value)}
-                          className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 transition"
+                          className={inputClass}
                           placeholder="Repeat new password"
                         />
                       </div>
                     </div>
                     {passwordMessage && (
-                      <p className={`text-sm ${passwordMessage.ok ? "text-green-400" : "text-red-400"}`}>
+                      <p className={`text-sm ${passwordMessage.ok ? "text-success" : "text-danger"}`}>
                         {passwordMessage.text}
                       </p>
                     )}
                     <button
                       onClick={handlePasswordChange}
                       disabled={passwordBusy || !currentPassword || !newPassword || !confirmPassword}
-                      className="btn-primary px-5 py-2.5 rounded-xl text-white font-medium flex items-center gap-2 disabled:opacity-50"
+                      className="btn-primary px-5 py-2.5 rounded-full text-white font-medium flex items-center gap-2 disabled:opacity-50"
                     >
                       {passwordBusy ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />}
                       {passwordBusy ? "Updating..." : "Change Password"}
                     </button>
                   </div>
+                  )}
 
                   {/* Danger Zone */}
-                  <div className="border-t border-white/5 pt-6 space-y-3">
-                    <h3 className="text-sm font-semibold text-red-400">Danger Zone</h3>
-                    <p className="text-xs text-slate-500">
+                  {isGoogleUser ? (
+                    <div className="border-t border-line pt-6 flex items-start gap-3">
+                      <Info size={16} className="text-fg-muted shrink-0 mt-0.5" />
+                      <p className="text-xs text-fg-muted">
+                        Account deletion isn&apos;t available for Google sign-in accounts yet.
+                      </p>
+                    </div>
+                  ) : (
+                  <div className="border-t border-line pt-6 space-y-3">
+                    <h3 className="text-sm font-semibold text-danger">Danger Zone</h3>
+                    <p className="text-xs text-fg-muted">
                       Permanently delete your account, wallpapers, collections, and all associated data. This cannot be undone.
                     </p>
                     <div className="flex flex-col sm:flex-row sm:items-end gap-3">
                       <div className="flex-1">
-                        <label className="text-xs text-slate-400 uppercase tracking-wider mb-2 block">Enter Password to Confirm</label>
+                        <label className={labelClass}>Enter Password to Confirm</label>
                         <input
                           type="password"
                           value={deletePassword}
                           onChange={(e) => setDeletePassword(e.target.value)}
-                          className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 transition"
+                          className={inputClass}
                           placeholder="Your password"
                         />
                       </div>
-                      <label className="flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none pb-1">
+                      <label className="flex items-center gap-2 text-xs text-fg-secondary cursor-pointer select-none pb-1">
                         <input
                           type="checkbox"
                           checked={deleteConfirm}
                           onChange={(e) => setDeleteConfirm(e.target.checked)}
-                          className="accent-red-500"
+                          className="accent-danger"
                         />
                         I understand this is permanent
                       </label>
@@ -591,12 +716,13 @@ export default function SettingsPage() {
                     <button
                       onClick={handleDeleteAccount}
                       disabled={deleteBusy || !deleteConfirm || !deletePassword}
-                      className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-red-500/30 text-sm text-red-400 hover:bg-red-500/10 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="flex items-center gap-2 px-4 py-2.5 rounded-full border border-danger/30 text-sm text-danger hover:bg-danger/10 transition disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       {deleteBusy ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
                       {deleteBusy ? "Deleting..." : "Delete Account"}
                     </button>
                   </div>
+                  )}
                 </div>
               )}
             </div>

@@ -5,6 +5,8 @@ import { eq, or } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { createSession } from "@/lib/session";
 import { notificationService } from "@/lib/services/NotificationService";
+import { userService } from "@/lib/services/UserService";
+import { emailService } from "@/lib/services/EmailService";
 import { monitoring } from "@/lib/monitoring";
 import { withRateLimit } from "@/lib/rate-limit";
 
@@ -58,6 +60,13 @@ async function registerHandler(req: NextRequest) {
       })
       .catch(() => {});
 
+    // Verification email — fire-and-forget like the notification. If it
+    // fails (or Resend is unconfigured), the user can resend from settings.
+    userService
+      .generateVerificationToken(user.id)
+      .then((token) => emailService.sendVerificationEmail(user.email, token))
+      .catch(() => {});
+
     // Create signed session
     const sessionCookie = await createSession({
       id: user.id,
@@ -74,6 +83,7 @@ async function registerHandler(req: NextRequest) {
         username: user.username,
         displayName: user.displayName,
         isAdmin: user.isAdmin,
+        emailVerified: user.emailVerified,
         avatar: user.avatar,
         coverImage: user.coverImage,
         bio: user.bio,

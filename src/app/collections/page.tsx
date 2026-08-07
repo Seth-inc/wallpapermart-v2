@@ -5,7 +5,8 @@ import Link from "next/link";
 import Image from "next/image";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import { Layers } from "lucide-react";
+import PageHeader from "@/components/PageHeader";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 interface Collection {
   id: number;
@@ -33,37 +34,46 @@ export default function CollectionsPage() {
   return (
     <div className="min-h-screen">
       <Navbar />
-      <div className="pt-24 pb-8 max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="flex items-center gap-3 mb-2">
-          <Layers size={24} className="text-neon-blue" />
-          <h1 className="text-3xl font-bold text-white">Collections</h1>
-        </div>
-        <p className="text-slate-400 mb-8">Curated sets of wallpapers</p>
+      <div className="pt-14 pb-8 max-w-7xl mx-auto px-4 sm:px-6">
+        <PageHeader
+          eyebrow="Curated"
+          title="Collections"
+          description="Wallpapers grouped into stories and themes."
+        />
 
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mt-10">
             {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="bg-dark-800 rounded-xl animate-pulse h-56" />
+              <Skeleton key={i} className="rounded-hero h-64" />
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mt-10">
             {collections.map((col) => (
               <Link
                 key={col.id}
                 href={`/collections/${col.slug}`}
-                className="group relative h-56 rounded-2xl overflow-hidden card-hover"
+                className="group relative h-64 rounded-hero overflow-hidden border border-line card-hover"
               >
                 {col.coverImage ? (
-                  <Image src={col.coverImage} alt={col.name} fill className="object-cover transition-transform duration-700 group-hover:scale-110" />
+                  <Image
+                    src={col.coverImage}
+                    alt={col.name}
+                    fill
+                    className="object-cover transition-transform duration-[900ms] group-hover:scale-105"
+                  />
                 ) : (
-                  <div className="absolute inset-0 bg-gradient-to-br from-dark-800 to-dark-700" />
+                  <div className="absolute inset-0 bg-gradient-to-br from-raised to-overlay" />
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
-                <div className="absolute bottom-6 left-6 right-6">
-                  <h3 className="text-xl font-bold text-white mb-1 group-hover:text-neon-blue transition">{col.name}</h3>
-                  <p className="text-sm text-slate-300 mb-2">{col.description}</p>
-                  <span className="text-xs text-slate-400">{col.wallpaperCount} wallpapers</span>
+                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
+                <div className="absolute bottom-0 left-0 right-0 p-6">
+                  <h3 className="text-xl font-semibold tracking-tight text-fg mb-1 group-hover:text-fg/90 transition-colors">
+                    {col.name}
+                  </h3>
+                  {col.description && (
+                    <p className="text-sm text-fg-secondary line-clamp-1">{col.description}</p>
+                  )}
+                  <p className="spec mt-2 text-fg-muted">{col.wallpaperCount} wallpapers</p>
                 </div>
               </Link>
             ))}

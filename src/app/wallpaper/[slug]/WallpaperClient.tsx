@@ -9,6 +9,9 @@ import WallpaperGrid from "@/components/WallpaperGrid";
 import DownloadModal from "@/components/DownloadModal";
 import CollectionPicker from "@/components/CollectionPicker";
 import ResponsiveWallpaperImage from "@/components/ResponsiveWallpaperImage";
+import { Badge } from "@/components/ui/Badge";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { formatNumber } from "@/lib/utils";
 import {
   Download,
   Heart,
@@ -61,11 +64,7 @@ const FORMAT_OPTIONS = [
   { key: "png", label: "PNG" },
 ];
 
-function formatNumber(n: number): string {
-  if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
-  if (n >= 1000) return (n / 1000).toFixed(1) + "K";
-  return n.toString();
-}
+const detailLabel = "text-[10px] font-mono uppercase tracking-[0.16em] text-fg-muted mb-1.5";
 
 interface WallpaperClientProps {
   slug: string;
@@ -158,13 +157,13 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-dark-950">
+      <div className="min-h-screen bg-bg">
         <Navbar />
         <div className="pt-20 max-w-6xl mx-auto px-4">
           <div className="animate-pulse space-y-4">
-            <div className="h-6 bg-dark-800 rounded w-24" />
-            <div className="bg-dark-800 rounded-2xl aspect-video" />
-            <div className="h-8 bg-dark-800 rounded w-1/2" />
+            <Skeleton className="h-5 rounded-full w-24" />
+            <div className="bg-surface rounded-hero aspect-video" />
+            <Skeleton className="h-8 rounded-full w-1/2" />
           </div>
         </div>
       </div>
@@ -173,14 +172,15 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
 
   if (!wallpaper) {
     return (
-      <div className="min-h-screen bg-dark-950">
+      <div className="min-h-screen bg-bg">
         <Navbar />
         <div className="pt-20 flex items-center justify-center min-h-[60vh]">
           <div className="text-center">
-            <X size={48} className="text-slate-600 mx-auto mb-4" />
-            <h1 className="text-xl font-bold text-white mb-2">Wallpaper Not Found</h1>
-            <Link href="/explore" className="text-neon-blue hover:underline text-sm">
-              ← Back to Explore
+            <X size={48} className="text-fg-muted mx-auto mb-4" />
+            <h1 className="text-xl font-semibold tracking-tight text-fg mb-2">Wallpaper Not Found</h1>
+            <Link href="/explore" className="btn-ghost px-6 py-2.5 text-sm inline-flex items-center gap-2">
+              <ArrowLeft size={16} />
+              Back to Explore
             </Link>
           </div>
         </div>
@@ -216,7 +216,7 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
   };
 
   return (
-    <div className="min-h-screen bg-dark-950">
+    <div className="min-h-screen bg-bg">
       <Navbar />
 
       {/* Download Modal */}
@@ -238,7 +238,7 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
           onClick={() => setShowPreview(false)}
         >
           <button
-            className="absolute top-4 right-4 p-3 rounded-full bg-white/10 hover:bg-white/20 text-white z-10"
+            className="absolute top-4 right-4 p-3 rounded-full bg-white/10 hover:bg-white/20 text-fg z-10"
             onClick={() => setShowPreview(false)}
             aria-label="Close preview"
           >
@@ -259,18 +259,18 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
           {/* Back link */}
           <Link
             href="/explore"
-            className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white mb-4 transition"
+            className="inline-flex items-center gap-2 text-sm text-fg-muted hover:text-fg mb-4 transition"
           >
             <ArrowLeft size={16} />
             Back
           </Link>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-2">
             {/* Main Content */}
-            <div className="lg:col-span-2 space-y-4">
+            <div className="lg:col-span-2 space-y-5">
               {/* Image */}
               <div
-                className="relative rounded-2xl overflow-hidden bg-dark-800 cursor-zoom-in group"
+                className="relative rounded-hero overflow-hidden bg-raised cursor-zoom-in group border border-line"
                 onClick={() => setShowPreview(true)}
               >
                 <div style={{ aspectRatio: `${wallpaper.originalWidth}/${wallpaper.originalHeight}`, maxHeight: "70vh" }}>
@@ -285,19 +285,21 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
                   <Maximize2 size={32} className="text-white opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
                 {wallpaper.isAiGenerated && (
-                  <span className="absolute top-3 left-3 px-2 py-1 rounded-lg bg-purple-500/80 text-white text-xs font-medium flex items-center gap-1">
-                    <Sparkles size={12} /> AI
+                  <span className="absolute top-4 left-4">
+                    <Badge variant="default">
+                      <Sparkles size={12} /> AI Generated
+                    </Badge>
                   </span>
                 )}
               </div>
 
               {/* Title & Stats */}
               <div>
-                <h1 className="text-2xl font-bold text-white mb-2">{wallpaper.title}</h1>
-                <div className="flex items-center gap-4 text-sm text-slate-400">
-                  <span className="flex items-center gap-1"><Eye size={14} /> {formatNumber(wallpaper.views)}</span>
-                  <span className="flex items-center gap-1"><Download size={14} /> {formatNumber(downloadCount)}</span>
-                  <span className="flex items-center gap-1"><Heart size={14} /> {formatNumber(likeCount)}</span>
+                <h1 className="display text-3xl sm:text-4xl text-fg">{wallpaper.title}</h1>
+                <div className="spec flex items-center gap-5 mt-3 text-fg-muted">
+                  <span className="flex items-center gap-2"><Eye size={14} /> {formatNumber(wallpaper.views)}</span>
+                  <span className="flex items-center gap-2"><Download size={14} /> {formatNumber(downloadCount)}</span>
+                  <span className="flex items-center gap-2"><Heart size={14} /> {formatNumber(likeCount)}</span>
                 </div>
               </div>
 
@@ -305,10 +307,10 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
               <div className="flex items-center gap-2 flex-wrap">
                 <button
                   onClick={handleLike}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-lg border transition ${
+                  className={`flex items-center gap-2 px-5 py-2.5 rounded-full border transition ${
                     liked
-                      ? "bg-red-500/10 border-red-500/30 text-red-400"
-                      : "border-white/10 text-slate-300 hover:bg-white/5"
+                      ? "bg-danger/10 border-danger/30 text-danger"
+                      : "border-line-strong text-fg-secondary hover:bg-white/5"
                   }`}
                 >
                   <Heart size={16} fill={liked ? "currentColor" : "none"} />
@@ -316,9 +318,9 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
                 </button>
                 <button
                   onClick={handleShare}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg border border-white/10 text-slate-300 hover:bg-white/5 transition"
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-full border border-line-strong text-fg-secondary hover:bg-white/5 transition"
                 >
-                  {copied ? <Check size={16} className="text-green-400" /> : <Share2 size={16} />}
+                  {copied ? <Check size={16} className="text-success" /> : <Share2 size={16} />}
                   {copied ? "Copied!" : "Share"}
                 </button>
                 <CollectionPicker wallpaperId={wallpaper.id} title={wallpaper.title} />
@@ -326,7 +328,7 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
                   href={wallpaper.imageUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg border border-white/10 text-slate-300 hover:bg-white/5 transition"
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-full border border-line-strong text-fg-secondary hover:bg-white/5 transition"
                 >
                   <ExternalLink size={16} />
                   Open
@@ -335,26 +337,26 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
 
               {/* Description */}
               {wallpaper.description && (
-                <p className="text-slate-400 text-sm leading-relaxed">{wallpaper.description}</p>
+                <p className="text-fg-secondary text-sm leading-relaxed">{wallpaper.description}</p>
               )}
 
               {/* Details */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-xl bg-white/3 border border-white/5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-5 rounded-card bg-surface border border-line">
                 <div>
-                  <p className="text-[10px] text-slate-500 uppercase mb-1">Resolution</p>
-                  <p className="text-sm text-white">{wallpaper.originalWidth}×{wallpaper.originalHeight}</p>
+                  <p className={detailLabel}>Resolution</p>
+                  <p className="text-sm text-fg">{wallpaper.originalWidth}×{wallpaper.originalHeight}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] text-slate-500 uppercase mb-1">Category</p>
-                  <p className="text-sm text-white">{wallpaper.category || "General"}</p>
+                  <p className={detailLabel}>Category</p>
+                  <p className="text-sm text-fg">{wallpaper.category || "General"}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] text-slate-500 uppercase mb-1">Creator</p>
-                  <p className="text-sm text-white">{wallpaper.creatorName || "Unknown"}</p>
+                  <p className={detailLabel}>Creator</p>
+                  <p className="text-sm text-fg">{wallpaper.creatorName || "Unknown"}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] text-slate-500 uppercase mb-1">Added</p>
-                  <p className="text-sm text-white">{new Date(wallpaper.createdAt).toLocaleDateString()}</p>
+                  <p className={detailLabel}>Added</p>
+                  <p className="text-sm text-fg">{new Date(wallpaper.createdAt).toLocaleDateString()}</p>
                 </div>
               </div>
 
@@ -365,7 +367,7 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
                     <Link
                       key={tag}
                       href={`/search?q=${tag}`}
-                      className="px-3 py-1.5 rounded-lg bg-white/5 text-xs text-slate-400 hover:bg-white/10 hover:text-white transition"
+                      className="px-4 py-1.5 rounded-full bg-white/5 text-xs text-fg-secondary hover:bg-white/10 hover:text-fg transition"
                     >
                       #{tag}
                     </Link>
@@ -376,7 +378,7 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
               {/* Colors */}
               {wallpaper.colors && wallpaper.colors.length > 0 && (
                 <div>
-                  <p className="text-xs text-slate-500 mb-2">Color Palette</p>
+                  <p className="eyebrow mb-2 text-fg-muted">Color Palette</p>
                   <div className="flex gap-2">
                     {wallpaper.colors.map((color, i) => (
                       <button
@@ -386,11 +388,11 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
                         title={color}
                       >
                         <div
-                          className="w-10 h-10 rounded-lg border border-white/10 hover:scale-110 transition cursor-pointer"
+                          className="w-10 h-10 rounded-full border border-line hover:scale-110 transition cursor-pointer"
                           style={{ backgroundColor: color }}
                         />
                         {copiedColor === color && (
-                          <span className="absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-1 rounded bg-green-500 text-[10px] text-white whitespace-nowrap">
+                          <span className="absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-1 rounded-full bg-success text-[10px] text-white whitespace-nowrap">
                             Copied!
                           </span>
                         )}
@@ -405,65 +407,65 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
             <div className="lg:col-span-1">
               <div className="sticky top-20 space-y-4">
                 {/* Main download button */}
-                <div className="p-5 rounded-2xl bg-white/3 border border-white/5">
+                <div className="p-5 rounded-panel bg-surface border border-line">
                   <button
                     onClick={() => openDownloadModal()}
-                    className="w-full py-3 rounded-xl bg-gradient-to-r from-neon-blue to-neon-purple text-white font-semibold flex items-center justify-center gap-2 hover:opacity-90 transition shadow-lg"
+                    className="btn-primary w-full py-3.5 text-base font-semibold"
                   >
                     <Download size={18} />
                     Free Download
                   </button>
-                  <p className="text-center text-[10px] text-slate-500 mt-2">
+                  <p className="spec text-center text-fg-faint mt-2.5">
                     {wallpaper.originalWidth}×{wallpaper.originalHeight} • No watermark
                   </p>
                 </div>
 
                 {/* Real variant options */}
-                <div className="p-4 rounded-2xl bg-white/3 border border-white/5">
-                  <p className="text-xs text-slate-500 uppercase tracking-wider mb-3">Choose Size</p>
+                <div className="p-5 rounded-panel bg-surface border border-line">
+                  <p className="eyebrow mb-3 text-fg-muted">Choose Size</p>
                   <div className="space-y-1">
                     {variants.map((v) => (
                       <button
                         key={v.key}
                         onClick={() => openDownloadModal(v.key, format)}
-                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition ${
+                        className={`w-full flex items-center justify-between px-4 py-2.5 rounded-full transition ${
                           variant === v.key
-                            ? "bg-neon-blue/10 text-white border border-neon-blue/30"
-                            : "hover:bg-white/5 text-slate-300 border border-transparent"
+                            ? "bg-white/10 text-fg"
+                            : "hover:bg-white/5 text-fg-secondary"
                         }`}
                       >
                         <span className="text-sm">{v.label}</span>
-                        <span className="text-[10px] text-slate-500">{v.detail}</span>
+                        <span className="spec text-fg-muted">{v.detail}</span>
                       </button>
                     ))}
                   </div>
 
-                  <p className="text-xs text-slate-500 uppercase tracking-wider mt-4 mb-2">Format</p>
+                  <p className="eyebrow mt-4 mb-2 text-fg-muted">Format</p>
                   <div className="flex gap-1.5 flex-wrap">
                     {FORMAT_OPTIONS.map((f) => (
                       <button
                         key={f.key}
                         onClick={() => openDownloadModal(variant, f.key)}
-                        className={`px-2.5 py-1.5 rounded-lg text-xs transition ${
+                        className={`px-3.5 py-1.5 rounded-full text-xs transition ${
                           format === f.key
-                            ? "bg-neon-purple/20 text-white border border-neon-purple/30"
-                            : "bg-white/5 text-slate-400 hover:text-white border border-transparent"
+                            ? "bg-white/10 text-fg"
+                            : "bg-white/5 text-fg-muted hover:text-fg"
                         }`}
                       >
                         {f.label}
                       </button>
                     ))}
                   </div>
-                  <p className="text-[10px] text-slate-600 mt-3">
+                  <p className="spec mt-3 text-fg-faint">
                     WebP / JPEG / PNG are converted on the fly by the server.
                   </p>
                 </div>
 
                 {/* Info */}
-                <div className="p-4 rounded-xl bg-blue-500/5 border border-blue-500/10">
+                <div className="p-4 rounded-card bg-surface border border-line">
                   <div className="flex gap-3">
-                    <Info size={16} className="text-blue-400 shrink-0 mt-0.5" />
-                    <p className="text-xs text-slate-400">
+                    <Info size={15} className="text-fg-muted shrink-0 mt-0.5" />
+                    <p className="text-xs text-fg-muted leading-relaxed">
                       All wallpapers are free to download. Please credit the creator when sharing.
                     </p>
                   </div>
@@ -474,8 +476,11 @@ export default function WallpaperClient({ slug }: WallpaperClientProps) {
 
           {/* Related */}
           {related.length > 0 && (
-            <div className="mt-16">
-              <h2 className="text-xl font-bold text-white mb-6">More Like This</h2>
+            <div className="mt-20">
+              <div className="mb-10">
+                <p className="eyebrow mb-3">Related</p>
+                <h2 className="text-3xl font-semibold tracking-tight text-fg">More like this</h2>
+              </div>
               <WallpaperGrid wallpapers={related} />
             </div>
           )}

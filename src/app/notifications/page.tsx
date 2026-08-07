@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AppLayout from "@/components/AppLayout";
 import { useAuth } from "@/components/AuthProvider";
-import { Bell, Heart, Download, UserPlus, Award, Check, Trash2, Settings, Sparkles, Loader2 } from "lucide-react";
+import { Bell, Heart, Download, UserPlus, Award, Check, Trash2, Settings, Sparkles } from "lucide-react";
 
 interface Notification {
   id: number;
@@ -18,7 +18,7 @@ interface Notification {
 }
 
 const NotificationIcon = ({ type }: { type: Notification["type"] }) => {
-  const icons = { like: <Heart size={18} className="text-red-400" />, download: <Download size={18} className="text-green-400" />, follow: <UserPlus size={18} className="text-blue-400" />, featured: <Award size={18} className="text-purple-400" />, system: <Sparkles size={18} className="text-neon-blue" /> };
+  const icons = { like: <Heart size={18} className="text-danger" />, download: <Download size={18} className="text-success" />, follow: <UserPlus size={18} className="text-accent" />, featured: <Award size={18} className="text-accent-dim" />, system: <Sparkles size={18} className="text-fg-muted" /> };
   return icons[type] || icons.system;
 };
 
@@ -103,7 +103,7 @@ export default function NotificationsPage() {
     return `${Math.floor(h / 24)}d ago`;
   };
 
-  if (authLoading || !user) return <AppLayout showFooter={false}><div className="flex items-center justify-center py-20"><Loader2 size={32} className="animate-spin text-neon-blue" /></div></AppLayout>;
+  if (authLoading || !user) return <AppLayout showFooter={false}><div className="flex items-center justify-center py-20"><div className="animate-spin w-8 h-8 border-2 border-line-strong border-t-transparent rounded-full" /></div></AppLayout>;
 
   const filtered = filter === "unread" ? notifications.filter((n) => !n.read) : notifications;
 
@@ -112,23 +112,23 @@ export default function NotificationsPage() {
       <div className="max-w-3xl mx-auto px-4 py-8">
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-neon-blue to-neon-purple flex items-center justify-center"><Bell size={24} className="text-white" /></div>
+            <div className="w-12 h-12 rounded-card bg-surface border border-line flex items-center justify-center"><Bell size={24} className="text-accent" /></div>
             <div>
-              <h1 className="text-2xl font-bold text-white">Notifications</h1>
-              <p className="text-sm text-slate-500">{unreadCount > 0 ? `${unreadCount} unread` : "All caught up!"}</p>
+              <h1 className="text-2xl font-semibold tracking-tight text-fg">Notifications</h1>
+              <p className="text-sm text-fg-muted">{unreadCount > 0 ? `${unreadCount} unread` : "All caught up!"}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {unreadCount > 0 && <button onClick={markAllRead} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 text-sm text-slate-400 hover:text-white hover:bg-white/10 transition"><Check size={14} /> Mark all read</button>}
-            <Link href="/settings" className="p-2 rounded-xl bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 transition"><Settings size={18} /></Link>
+            {unreadCount > 0 && <button onClick={markAllRead} className="flex items-center gap-2 px-4 py-2 rounded-full bg-raised text-sm text-fg-muted hover:text-fg hover:bg-overlay transition"><Check size={14} /> Mark all read</button>}
+            <Link href="/settings" className="p-2 rounded-full bg-raised text-fg-muted hover:text-fg hover:bg-overlay transition"><Settings size={18} /></Link>
           </div>
         </div>
 
         <div className="flex gap-2 mb-6">
           {(["all", "unread"] as const).map((f) => (
-            <button key={f} onClick={() => setFilter(f)} className={`px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-2 ${filter === f ? "bg-white/10 text-white" : "text-slate-500 hover:text-white"}`}>
+            <button key={f} onClick={() => setFilter(f)} className={`px-4 py-2 rounded-full text-sm font-medium transition flex items-center gap-2 ${filter === f ? "bg-fg text-[#0a0a0b]" : "text-fg-muted hover:text-fg"}`}>
               {f === "all" ? "All" : "Unread"}
-              {f === "unread" && unreadCount > 0 && <span className="px-1.5 py-0.5 rounded-full bg-red-500 text-[10px] text-white">{unreadCount}</span>}
+              {f === "unread" && unreadCount > 0 && <span className="px-1.5 py-0.5 rounded-full bg-danger text-[10px] text-white">{unreadCount}</span>}
             </button>
           ))}
         </div>
@@ -136,43 +136,43 @@ export default function NotificationsPage() {
         {loading ? (
           <div className="space-y-2">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="flex items-center gap-4 p-4 rounded-2xl bg-dark-800 animate-pulse">
-                <div className="w-10 h-10 rounded-xl bg-dark-700" />
+              <div key={i} className="flex items-center gap-4 p-4 rounded-panel bg-raised animate-pulse">
+                <div className="w-10 h-10 rounded-card bg-overlay" />
                 <div className="flex-1 space-y-2">
-                  <div className="h-4 bg-dark-700 rounded w-1/3" />
-                  <div className="h-3 bg-dark-700 rounded w-2/3" />
+                  <div className="h-4 bg-overlay rounded-full w-1/3" />
+                  <div className="h-3 bg-overlay rounded-full w-2/3" />
                 </div>
               </div>
             ))}
           </div>
         ) : filtered.length === 0 ? (
           <div className="text-center py-16">
-            <div className="w-16 h-16 rounded-2xl bg-dark-800 flex items-center justify-center mx-auto mb-4"><Bell size={28} className="text-slate-600" /></div>
-            <h3 className="text-lg font-semibold text-white mb-2">{filter === "unread" ? "You're all caught up!" : "No notifications"}</h3>
+            <div className="w-16 h-16 rounded-panel bg-raised flex items-center justify-center mx-auto mb-4"><Bell size={28} className="text-fg-faint" /></div>
+            <h3 className="text-lg font-semibold text-fg mb-2">{filter === "unread" ? "You're all caught up!" : "No notifications"}</h3>
             {filter === "all" && (
-              <p className="text-sm text-slate-500 max-w-md mx-auto">You&apos;ll be notified here when someone likes your wallpapers or when one of your uploads is featured.</p>
+              <p className="text-sm text-fg-muted max-w-md mx-auto">You&apos;ll be notified here when someone likes your wallpapers or when one of your uploads is featured.</p>
             )}
           </div>
         ) : (
           <div className="space-y-2">
             {filtered.map((n) => (
-              <div key={n.id} className={`group relative flex items-start gap-4 p-4 rounded-2xl transition ${n.read ? "bg-white/3 hover:bg-white/5" : "bg-neon-blue/5 hover:bg-neon-blue/10 border border-neon-blue/10"}`}>
-                {!n.read && <div className="absolute top-5 left-2 w-2 h-2 rounded-full bg-neon-blue" />}
-                <div className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center ${n.read ? "bg-white/5" : "bg-white/10"}`}><NotificationIcon type={n.type} /></div>
+              <div key={n.id} className={`group relative flex items-start gap-4 p-4 rounded-panel transition ${n.read ? "bg-surface hover:bg-raised" : "bg-raised border border-line-strong"}`}>
+                {!n.read && <div className="absolute top-5 left-2 w-2 h-2 rounded-full bg-accent" />}
+                <div className={`shrink-0 w-10 h-10 rounded-card flex items-center justify-center ${n.read ? "bg-raised" : "bg-overlay"}`}><NotificationIcon type={n.type} /></div>
                 <div className="flex-1 min-w-0">
                   {n.link ? (
                     <Link href={n.link} onClick={() => { if (!n.read) markAsRead(n.id); }} className="block">
-                      <h4 className="text-sm font-medium text-white mb-0.5 hover:text-neon-blue transition">{n.title}</h4>
-                      <p className="text-sm text-slate-400">{n.message}</p>
+                      <h4 className="text-sm font-medium text-fg mb-0.5 hover:text-fg/70 transition">{n.title}</h4>
+                      <p className="text-sm text-fg-secondary">{n.message}</p>
                     </Link>
                   ) : (
-                    <><h4 className="text-sm font-medium text-white mb-0.5">{n.title}</h4><p className="text-sm text-slate-400">{n.message}</p></>
+                    <><h4 className="text-sm font-medium text-fg mb-0.5">{n.title}</h4><p className="text-sm text-fg-secondary">{n.message}</p></>
                   )}
-                  <p className="text-xs text-slate-600 mt-1">{formatTime(n.createdAt)}</p>
+                  <p className="text-xs text-fg-faint mt-1">{formatTime(n.createdAt)}</p>
                 </div>
                 <div className="shrink-0 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
-                  {!n.read && <button onClick={() => markAsRead(n.id)} aria-label="Mark as read" className="p-2 rounded-lg hover:bg-white/10 text-slate-500 hover:text-green-400 transition"><Check size={14} /></button>}
-                  <button onClick={() => deleteN(n.id)} aria-label="Delete notification" className="p-2 rounded-lg hover:bg-white/10 text-slate-500 hover:text-red-400 transition"><Trash2 size={14} /></button>
+                  {!n.read && <button onClick={() => markAsRead(n.id)} aria-label="Mark as read" className="p-2 rounded-lg hover:bg-raised text-fg-muted hover:text-success transition"><Check size={14} /></button>}
+                  <button onClick={() => deleteN(n.id)} aria-label="Delete notification" className="p-2 rounded-lg hover:bg-raised text-fg-muted hover:text-danger transition"><Trash2 size={14} /></button>
                 </div>
               </div>
             ))}

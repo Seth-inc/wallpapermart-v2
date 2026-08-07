@@ -6,8 +6,8 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import WallpaperGrid from "@/components/WallpaperGrid";
 import WallpaperGridSkeleton from "@/components/WallpaperGridSkeleton";
+import PageHeader from "@/components/PageHeader";
 import { FilterPanel, EMPTY_FILTERS, type FilterState } from "@/components/FilterPanel";
-import { Search } from "lucide-react";
 
 interface Wallpaper {
   id: number;
@@ -60,33 +60,27 @@ function SearchContent() {
   }, [doSearch]);
 
   return (
-    <div className="pt-24 pb-8 max-w-7xl mx-auto px-4 sm:px-6">
-      <div className="mb-8">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-3 mb-2">
-              <Search size={24} className="text-neon-blue" />
-              <h1 className="text-3xl font-bold text-white">
-                {query ? `"${query}"` : "Search Wallpapers"}
-              </h1>
-            </div>
-            {query && (
-              <p className="text-slate-400">{total} wallpaper{total !== 1 ? "s" : ""} found</p>
-            )}
-          </div>
+    <div className="pt-14 pb-8 max-w-7xl mx-auto px-4 sm:px-6">
+      <PageHeader
+        eyebrow="Search"
+        title={query ? <span className="text-fg">“{query}”</span> : "Search wallpapers"}
+        description={query ? `${total} wallpaper${total !== 1 ? "s" : ""} found` : undefined}
+        actions={
           <FilterPanel
             filters={filters}
             onChange={(patch) => setFilters((f) => ({ ...f, ...patch }))}
             showCreator
           />
-        </div>
-      </div>
+        }
+      />
 
-      {loading ? (
-        <WallpaperGridSkeleton count={8} />
-      ) : (
-        <WallpaperGrid wallpapers={wallpapers} />
-      )}
+      <div className="mt-10">
+        {loading ? (
+          <WallpaperGridSkeleton count={8} />
+        ) : (
+          <WallpaperGrid wallpapers={wallpapers} />
+        )}
+      </div>
     </div>
   );
 }
@@ -95,11 +89,14 @@ export default function SearchPage() {
   return (
     <div className="min-h-screen">
       <Navbar />
-      <Suspense fallback={
-        <div className="pt-24 max-w-7xl mx-auto px-4">
-          <div className="animate-pulse bg-dark-800 rounded-xl h-8 w-48 mb-4" />
-        </div>
-      }>
+      <Suspense
+        fallback={
+          <div className="pt-14 max-w-7xl mx-auto px-4">
+            <div className="animate-pulse bg-white/5 rounded-full h-4 w-40 mb-4" />
+            <div className="animate-pulse bg-white/5 rounded-panel h-12 w-96 max-w-full" />
+          </div>
+        }
+      >
         <SearchContent />
       </Suspense>
       <Footer />

@@ -29,6 +29,14 @@ async function deleteAccountHandler(req: NextRequest) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
+    // Google-only accounts have no password to confirm deletion with.
+    if (!(await userService.hasPassword(session.id))) {
+      return NextResponse.json(
+        { error: "This account uses Google sign-in and has no password" },
+        { status: 400 },
+      );
+    }
+
     // Delegate the password verification + deletion to a shared helper so
     // the bcrypt compare and the destructive transaction stay together.
     const deleted = await userService.verifyAndDeleteAccount(session.id, body.password);

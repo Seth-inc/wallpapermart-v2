@@ -7,9 +7,10 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import WallpaperGrid from "@/components/WallpaperGrid";
+import PageHeader from "@/components/PageHeader";
+import { Skeleton } from "@/components/ui/Skeleton";
 import {
   ArrowLeft,
-  Layers,
   Globe,
   Lock,
   Pencil,
@@ -240,13 +241,14 @@ export default function CollectionPage({
 
   if (notFound) {
     return (
-      <div className="min-h-screen bg-dark-950">
+      <div className="min-h-screen bg-bg">
         <Navbar />
-        <div className="pt-40 text-center">
-          <h1 className="text-2xl font-bold text-white mb-2">Collection Not Found</h1>
-          <p className="text-slate-400 mb-6">This collection does not exist or is private.</p>
-          <Link href="/collections" className="text-neon-blue hover:underline">
-            ← Back to Collections
+        <div className="pt-40 text-center px-4">
+          <h1 className="text-2xl font-semibold tracking-tight text-fg mb-2">Collection Not Found</h1>
+          <p className="text-fg-muted mb-6">This collection does not exist or is private.</p>
+          <Link href="/collections" className="btn-ghost px-6 py-2.5 text-sm">
+            <ArrowLeft size={16} />
+            Back to Collections
           </Link>
         </div>
         <Footer />
@@ -255,79 +257,72 @@ export default function CollectionPage({
   }
 
   return (
-    <div className="min-h-screen bg-dark-950">
+    <div className="min-h-screen bg-bg">
       <Navbar />
-      <div className="pt-24 pb-8 max-w-7xl mx-auto px-4 sm:px-6">
-        <Link href="/collections" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white transition mb-6">
+      <div className="pt-14 pb-8 max-w-7xl mx-auto px-4 sm:px-6">
+        <Link href="/collections" className="inline-flex items-center gap-2 text-sm text-fg-muted hover:text-fg transition mb-6">
           <ArrowLeft size={16} />
           Back to Collections
         </Link>
 
         {loading || !collection ? (
           <div className="space-y-6">
-            <div className="h-8 bg-dark-800 rounded w-1/3 animate-pulse" />
+            <Skeleton className="h-6 rounded-full w-1/3" />
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
               {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="bg-dark-800 rounded-xl animate-pulse h-48" />
+                <Skeleton key={i} className="rounded-panel h-48" />
               ))}
             </div>
           </div>
         ) : (
           <>
-            <div className="flex items-start justify-between gap-4 mb-2">
-              <div className="flex items-center gap-3">
-                <Layers size={24} className="text-neon-blue" />
-                <div>
-                  <h1 className="text-3xl font-bold text-white">{collection.name}</h1>
-                  <p className="text-slate-400 text-sm mt-1 flex items-center gap-2">
-                    {collection.isPublic ? (
-                      <><Globe size={12} /> Public</>
-                    ) : (
-                      <><Lock size={12} /> Private</>
-                    )}
-                    <span>•</span>
-                    <span>{collection.wallpaperCount} wallpapers</span>
-                  </p>
-                </div>
-              </div>
-
-              {isOwner && (
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={togglePublic}
-                    disabled={saving}
-                    className="px-3 py-2 rounded-lg border border-white/10 text-sm text-slate-300 hover:bg-white/5 transition disabled:opacity-50"
-                  >
-                    {collection.isPublic ? "Make Private" : "Make Public"}
-                  </button>
-                  <button
-                    onClick={startEdit}
-                    className="p-2.5 rounded-lg border border-white/10 text-slate-300 hover:bg-white/5 transition"
-                    aria-label="Edit collection"
-                  >
-                    <Pencil size={16} />
-                  </button>
-                  <button
-                    onClick={deleteCollection}
-                    className="p-2.5 rounded-lg border border-red-500/20 text-red-400 hover:bg-red-500/10 transition"
-                    aria-label="Delete collection"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              )}
+            <PageHeader
+              eyebrow="Collection"
+              title={collection.name}
+              description={collection.description || undefined}
+              actions={
+                isOwner ? (
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={togglePublic}
+                      disabled={saving}
+                      className="flex items-center gap-2 px-4 py-2.5 rounded-full border border-line-strong text-sm text-fg-secondary hover:bg-white/5 transition disabled:opacity-50"
+                    >
+                      {collection.isPublic ? <><Globe size={14} /> Make Private</> : <><Lock size={14} /> Make Public</>}
+                    </button>
+                    <button
+                      onClick={startEdit}
+                      className="p-3 rounded-full border border-line-strong text-fg-secondary hover:bg-white/5 transition"
+                      aria-label="Edit collection"
+                    >
+                      <Pencil size={15} />
+                    </button>
+                    <button
+                      onClick={deleteCollection}
+                      className="p-3 rounded-full border border-danger/30 text-danger hover:bg-danger/10 transition"
+                      aria-label="Delete collection"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                ) : undefined
+              }
+            />
+            <div className="flex items-center gap-3 text-xs text-fg-muted mt-4">
+              <span className="flex items-center gap-1.5">
+                {collection.isPublic ? <Globe size={12} /> : <Lock size={12} />}
+                {collection.isPublic ? "Public" : "Private"}
+              </span>
+              <span>•</span>
+              <span>{collection.wallpaperCount} wallpapers</span>
             </div>
-
-            {collection.description && (
-              <p className="text-slate-400 text-sm mb-8 max-w-2xl">{collection.description}</p>
-            )}
 
             {/* Edit form */}
             {editing && (
-              <form onSubmit={saveEdit} className="mb-8 p-5 rounded-2xl bg-white/3 border border-white/10">
+              <form onSubmit={saveEdit} className="mt-8 p-6 rounded-panel bg-surface border border-line">
                 <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-sm font-semibold text-white">Edit Collection</h2>
-                  <button type="button" onClick={() => setEditing(false)} className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400" aria-label="Close">
+                  <h2 className="text-sm font-semibold text-fg">Edit Collection</h2>
+                  <button type="button" onClick={() => setEditing(false)} className="p-1.5 rounded-full hover:bg-white/10 text-fg-secondary" aria-label="Close">
                     <X size={16} />
                   </button>
                 </div>
@@ -337,21 +332,21 @@ export default function CollectionPage({
                     onChange={(e) => setEditName(e.target.value)}
                     placeholder="Collection name"
                     maxLength={200}
-                    className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50"
+                    className="w-full px-5 py-3 rounded-full bg-raised border border-line-strong text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent/50"
                   />
                   <textarea
                     value={editDescription}
                     onChange={(e) => setEditDescription(e.target.value)}
                     placeholder="Description (optional)"
                     rows={2}
-                    className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-neon-blue/50 resize-none"
+                    className="w-full px-5 py-3 rounded-card bg-raised border border-line-strong text-sm text-fg placeholder:text-fg-muted focus:outline-none focus:border-accent/50 resize-none"
                   />
-                  {error && <p className="text-xs text-red-400">{error}</p>}
+                  {error && <p className="text-xs text-danger">{error}</p>}
                   <div className="flex gap-2">
-                    <button type="submit" disabled={saving || !editName.trim()} className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-neon-blue to-neon-purple text-sm font-semibold text-white hover:opacity-90 transition disabled:opacity-50">
+                    <button type="submit" disabled={saving || !editName.trim()} className="flex-1 py-3 rounded-full bg-fg text-[#0a0a0b] text-sm font-semibold hover:bg-fg/90 transition disabled:opacity-50">
                       {saving ? "Saving..." : "Save Changes"}
                     </button>
-                    <button type="button" onClick={() => setEditing(false)} className="px-4 py-2.5 rounded-xl bg-white/5 text-sm text-slate-300 hover:bg-white/10 transition">
+                    <button type="button" onClick={() => setEditing(false)} className="px-5 py-3 rounded-full bg-white/5 text-sm text-fg-secondary hover:bg-white/10 transition">
                       Cancel
                     </button>
                   </div>
@@ -360,30 +355,30 @@ export default function CollectionPage({
             )}
 
             {wallpapers.length === 0 ? (
-              <div className="text-center py-16">
-                <p className="text-slate-400 text-lg">No wallpapers in this collection yet</p>
-                <p className="text-slate-500 text-sm mt-2">
+              <div className="text-center py-24">
+                <p className="text-fg-secondary text-lg">No wallpapers in this collection yet</p>
+                <p className="text-fg-faint text-sm mt-2">
                   {isOwner ? "Browse wallpapers and use the Save button to add them." : "Check back later."}
                 </p>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="mt-10">
                 {isOwner && wallpapers.length > 1 && (
-                  <p className="text-xs text-slate-500">Use the arrows to reorder your wallpapers.</p>
+                  <p className="text-xs text-fg-faint mb-4">Use the arrows to reorder your wallpapers.</p>
                 )}
                 <div className="masonry-grid">
                   {wallpapers.map((wallpaper, i) => (
-                    <div key={wallpaper.id} className="relative">
+                    <div key={wallpaper.id} className="relative group">
                       <div className="masonry-item">
-                        <Link href={`/wallpaper/${wallpaper.slug}`} className="block group relative rounded-2xl overflow-hidden card-hover">
-                          <div className="relative w-full overflow-hidden bg-dark-800 border border-white/5 hover:border-white/10">
+                        <Link href={`/wallpaper/${wallpaper.slug}`} className="block relative rounded-panel overflow-hidden bg-surface border border-line card-hover group-hover:border-line-strong">
+                          <div className="relative w-full overflow-hidden">
                             <div style={{ height: `${Math.max(180, Math.min(380, 280 * (wallpaper.originalHeight / wallpaper.originalWidth)))}px` }} className="relative w-full">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
                                 src={wallpaper.thumbnailUrl || wallpaper.imageUrl}
                                 alt={wallpaper.title}
                                 loading="lazy"
-                                className="w-full h-full object-cover"
+                                className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
                               />
                             </div>
                           </div>
@@ -391,11 +386,11 @@ export default function CollectionPage({
                       </div>
 
                       {isOwner && (
-                        <div className="absolute top-2 right-2 flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="absolute top-3 right-3 flex flex-col gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
                           <button
                             onClick={() => moveWallpaper(i, -1)}
                             disabled={i === 0 || busyId !== null}
-                            className="p-1.5 rounded-lg bg-black/60 backdrop-blur-sm text-white hover:bg-black/80 disabled:opacity-30 transition"
+                            className="w-8 h-8 rounded-full bg-black/60 backdrop-blur-sm text-white hover:bg-black/80 disabled:opacity-30 transition flex items-center justify-center"
                             aria-label={`Move ${wallpaper.title} up`}
                           >
                             <ChevronUp size={14} />
@@ -403,7 +398,7 @@ export default function CollectionPage({
                           <button
                             onClick={() => moveWallpaper(i, 1)}
                             disabled={i === wallpapers.length - 1 || busyId !== null}
-                            className="p-1.5 rounded-lg bg-black/60 backdrop-blur-sm text-white hover:bg-black/80 disabled:opacity-30 transition"
+                            className="w-8 h-8 rounded-full bg-black/60 backdrop-blur-sm text-white hover:bg-black/80 disabled:opacity-30 transition flex items-center justify-center"
                             aria-label={`Move ${wallpaper.title} down`}
                           >
                             <ChevronDown size={14} />
@@ -411,7 +406,7 @@ export default function CollectionPage({
                           <button
                             onClick={() => removeWallpaper(wallpaper.id)}
                             disabled={busyId !== null}
-                            className="p-1.5 rounded-lg bg-black/60 backdrop-blur-sm text-red-400 hover:bg-red-500/30 transition"
+                            className="w-8 h-8 rounded-full bg-black/60 backdrop-blur-sm text-danger hover:bg-danger/30 transition flex items-center justify-center"
                             aria-label={`Remove ${wallpaper.title} from collection`}
                           >
                             <Trash2 size={14} />

@@ -1,5 +1,31 @@
 # Changelog
 
+## Phase 6 — Production Deployment & Public Launch
+
+### Added
+
+- **Password reset flow** (auth launch-readiness): one-time 32-byte token (1h expiry) stored on `users` (`password_reset_token` + `password_reset_token_expires_at`, migration `0005`), emailed via Resend with a styled template matching the verification email. Endpoints `POST /api/auth/forgot-password` (anti-enumeration, rate-limited) and `POST /api/auth/reset-password` (constant-time compare, min 12 chars, destroys the session cookie on success). Client pages `/forgot-password` and `/reset-password` match the login design language; "Forgot password?" link added to the login form.
+- **Vercel cron for the daily scheduler**: `vercel.json` defines the daily `GET /api/admin/scheduler` invocation; the route runs the generation/cleanup cycle on cron and accepts `Authorization: Bearer <CRON_SECRET>` (timing-safe) alongside the admin-session cookie. New `CRON_SECRET` env var (config warning when unset).
+- **PWA manifest + metadata**: `src/app/manifest.ts` (standalone display, brand theme/background colors), `themeColor`/viewport export in the root layout, `appleWebApp` metadata, and standard 192/512 icons generated from the brand logo (`/public/icons`).
+
+### Changed
+
+- **Security headers** (production): added `Strict-Transport-Security` (1y, `includeSubDomains`, no `preload`) and `Permissions-Policy` (no camera/microphone/geolocation).
+- **Bootstrap endpoint** hardened: `x-bootstrap-secret` now compared constant-time; 500 responses no longer echo raw error details.
+- **`src/lib/admin.ts`**: added `isCronOrAdminRequest()` — scheduler endpoints accept a cron bearer secret or an admin session.
+- **`src/lib/config.ts`**: `CRON_SECRET` reported as a warning when unset.
+- **`.gitignore`**: env-file rule tightened to `.env*` with `!.env.example`.
+- **Docs**: `ENV_VARS.md`, `DEPLOYMENT.md`, `OPERATIONS.md` updated for cron auth, password reset, HSTS/Permissions-Policy, and a post-launch Sentry runbook.
+
+### Validation
+
+- `npm run typecheck` ✅ (per-step)
+- Password reset audited end-to-end at the wiring level (route → service → schema → migration → email → page).
+
+## Phase 5 — Authentication & Accounts
+
+> Phase 5 modules (stateless signed sessions, Google OAuth with PKCE, email verification via Resend, profiles, admin user management) are implemented in the working tree and land together with the Phase 6 launch commit.
+
 ## Phase 4 — Product Completion & Launch Readiness
 
 ### Added

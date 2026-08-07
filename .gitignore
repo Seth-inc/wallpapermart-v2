@@ -1,8 +1,6 @@
-# Environment
-.env
-.env.local
-.env.production
-.env.*.local
+# Environment (keep .env.example)
+.env*
+!.env.example
 
 # Dependencies
 node_modules

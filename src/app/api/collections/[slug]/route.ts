@@ -62,7 +62,7 @@ export async function GET(
 }
 
 /**
- * PATCH /api/collections/[id]
+ * PATCH /api/collections/[slug]
  *
  * Rename, edit the description, or toggle visibility.
  * Body: { name?, description?, isPublic? } — ownership required.
@@ -116,7 +116,7 @@ export async function PATCH(
 
     return NextResponse.json({ collection: updated });
   } catch (error) {
-    monitoring.reportError(error, { route: "/api/collections/[id]", requestId });
+    monitoring.reportError(error, { route: "/api/collections/[slug]", requestId });
     const message = error instanceof Error ? error.message : "Failed to update collection";
     const status = message.includes("required") || message.includes("characters") ? 400 : 500;
     return NextResponse.json({ error: message }, { status });
@@ -124,7 +124,7 @@ export async function PATCH(
 }
 
 /**
- * DELETE /api/collections/[id]
+ * DELETE /api/collections/[slug]
  *
  * Delete the collection and its wallpaper links. Ownership required.
  */
@@ -152,7 +152,7 @@ export async function DELETE(
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    monitoring.reportError(error, { route: "/api/collections/[id]", requestId });
+    monitoring.reportError(error, { route: "/api/collections/[slug]", requestId });
     return NextResponse.json({ error: "Failed to delete collection" }, { status: 500 });
   }
 }

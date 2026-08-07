@@ -9,17 +9,17 @@ export default function AboutPage() {
       <div className="pt-24 pb-8 max-w-4xl mx-auto px-4 sm:px-6">
         {/* Hero */}
         <div className="text-center mb-16">
-          <h1 className="text-4xl sm:text-5xl font-bold text-white mb-4">
-            About <span className="text-gradient">WallpaperMart</span>
+          <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight text-fg mb-4">
+            About WallpaperMart
           </h1>
-          <p className="text-lg text-slate-400 max-w-2xl mx-auto">
+          <p className="text-lg text-fg-secondary max-w-2xl mx-auto">
             The internet&apos;s best free wallpaper platform, where users can discover, create, upload, and download wallpapers for every device.
           </p>
         </div>
 
         {/* Philosophy */}
-        <div className="glass rounded-2xl p-8 mb-8">
-          <h2 className="text-2xl font-bold text-white mb-4">Core Philosophy</h2>
+        <div className="rounded-panel bg-surface border border-line p-8 mb-8">
+          <h2 className="text-2xl font-semibold tracking-tight text-fg mb-4">Core Philosophy</h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
             {[
               "Every screen deserves a perfect wallpaper",
@@ -32,9 +32,9 @@ export default function AboutPage() {
               "AI-powered freshness",
               "Community driven",
             ].map((item, i) => (
-              <div key={i} className="flex items-start gap-2 p-3 rounded-lg bg-white/3">
-                <div className="w-1.5 h-1.5 rounded-full bg-neon-blue mt-1.5 shrink-0" />
-                <span className="text-sm text-slate-300">{item}</span>
+              <div key={i} className="flex items-start gap-2 p-3 rounded-card bg-surface border border-line">
+                <div className="w-1.5 h-1.5 rounded-full bg-accent mt-1.5 shrink-0" />
+                <span className="text-sm text-fg-secondary">{item}</span>
               </div>
             ))}
           </div>
@@ -48,17 +48,17 @@ export default function AboutPage() {
             { icon: <Monitor size={24} />, title: "Every Resolution", desc: "Desktop, phone, tablet, ultrawide, foldable — we generate every resolution you need." },
             { icon: <Heart size={24} />, title: "Community", desc: "Upload wallpapers, follow creators, build collections, and discover community favourites." },
           ].map((feature, i) => (
-            <div key={i} className="glass rounded-xl p-6">
-              <div className="text-neon-blue mb-4">{feature.icon}</div>
-              <h3 className="text-base font-semibold text-white mb-2">{feature.title}</h3>
-              <p className="text-sm text-slate-400 leading-relaxed">{feature.desc}</p>
+            <div key={i} className="rounded-panel bg-surface border border-line p-6 card-hover">
+              <div className="text-accent mb-4">{feature.icon}</div>
+              <h3 className="text-base font-semibold text-fg mb-2">{feature.title}</h3>
+              <p className="text-sm text-fg-secondary leading-relaxed">{feature.desc}</p>
             </div>
           ))}
         </div>
 
         {/* Stats */}
-        <div className="glass rounded-2xl p-8 text-center">
-          <h2 className="text-2xl font-bold text-white mb-6">Built for Scale</h2>
+        <div className="rounded-panel bg-surface border border-line p-8 text-center">
+          <h2 className="text-2xl font-semibold tracking-tight text-fg mb-6">Built for Scale</h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             {[
               { icon: <ImageIcon size={20} />, label: "Wallpapers", value: "∞" },
@@ -67,9 +67,9 @@ export default function AboutPage() {
               { icon: <Zap size={20} />, label: "Speed", value: "Fast" },
             ].map((stat, i) => (
               <div key={i} className="p-4">
-                <div className="text-neon-blue mx-auto mb-2 flex justify-center">{stat.icon}</div>
-                <p className="text-2xl font-bold text-white">{stat.value}</p>
-                <p className="text-xs text-slate-500">{stat.label}</p>
+                <div className="text-accent mx-auto mb-2 flex justify-center">{stat.icon}</div>
+                <p className="text-2xl font-bold text-fg">{stat.value}</p>
+                <p className="text-xs text-fg-muted">{stat.label}</p>
               </div>
             ))}
           </div>

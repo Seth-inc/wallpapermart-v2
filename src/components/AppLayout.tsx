@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "./AuthProvider";
 import Navbar from "./Navbar";
@@ -14,8 +14,9 @@ interface AppLayoutProps {
 }
 
 export default function AppLayout({ children, showSidebar = true, showFooter = true }: AppLayoutProps) {
-  const { user, loading } = useAuth();
+  const { loading } = useAuth();
   const pathname = usePathname();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const noSidebarPages = ["/login", "/register", "/admin"];
   const shouldShowSidebar = showSidebar && !noSidebarPages.some(p => pathname.startsWith(p)) && !loading;
@@ -23,10 +24,17 @@ export default function AppLayout({ children, showSidebar = true, showFooter = t
   return (
     <div className="min-h-screen">
       <Navbar />
-      
-      {shouldShowSidebar && <Sidebar />}
 
-      <main className={`pt-16 ${shouldShowSidebar && user ? "lg:pl-[250px]" : ""} transition-all duration-300`}>
+      {shouldShowSidebar && (
+        <Sidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed((c) => !c)} />
+      )}
+
+      {/* pt-20 clears the h-20 navbar; pl follows the fixed sidebar width */}
+      <main
+        className={`pt-20 transition-all duration-300 ${
+          shouldShowSidebar ? (sidebarCollapsed ? "lg:pl-[72px]" : "lg:pl-[250px]") : ""
+        }`}
+      >
         {children}
       </main>
 

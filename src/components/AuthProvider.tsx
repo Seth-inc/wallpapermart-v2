@@ -8,6 +8,8 @@ interface UserData {
   username: string;
   displayName: string | null;
   isAdmin: boolean;
+  emailVerified?: boolean;
+  hasPassword?: boolean;
   avatar: string | null;
   coverImage: string | null;
   bio: string | null;

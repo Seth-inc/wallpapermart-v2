@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "node:crypto";
 import { db } from "@/db";
 import { categories, users } from "@/db/schema";
 import { DEFAULT_CATEGORIES } from "@/lib/seed-data";
@@ -21,7 +22,12 @@ async function seedHandler(req: NextRequest) {
       );
     }
 
-    if (!bootstrapSecret || bootstrapSecret !== expectedSecret) {
+    // Constant-time compare — same pattern as the cron secret check in
+    // `src/lib/admin.ts` and the token compares in UserService.
+    const a = Buffer.from(bootstrapSecret ?? "", "utf8");
+    const b = Buffer.from(expectedSecret, "utf8");
+    const valid = a.length === b.length && crypto.timingSafeEqual(a, b);
+    if (!valid) {
       return NextResponse.json(
         { error: "Invalid or missing bootstrap secret" },
         { status: 403 },
@@ -82,7 +88,7 @@ async function seedHandler(req: NextRequest) {
     });
   } catch (error) {
     monitoring.reportError(error, { route: "/api/seed", requestId });
-    return NextResponse.json({ error: "Bootstrap failed", details: String(error) }, { status: 500 });
+    return NextResponse.json({ error: "Bootstrap failed" }, { status: 500 });
   }
 }
 

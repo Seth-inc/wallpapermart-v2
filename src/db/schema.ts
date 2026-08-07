@@ -27,21 +27,32 @@ export const wallpaperSourceEnum = pgEnum("wallpaper_source", [
   "stock",
 ]);
 
-export const users = pgTable("users", {
-  id: serial("id").primaryKey(),
-  email: varchar("email", { length: 255 }).notNull().unique(),
-  username: varchar("username", { length: 100 }).notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
-  displayName: varchar("display_name", { length: 150 }),
-  avatar: text("avatar"),
-  coverImage: text("cover_image"),
-  bio: text("bio"),
-  isAdmin: boolean("is_admin").default(false).notNull(),
-  totalUploads: integer("total_uploads").default(0).notNull(),
-  totalDownloads: integer("total_downloads").default(0).notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: serial("id").primaryKey(),
+    email: varchar("email", { length: 255 }).notNull().unique(),
+    username: varchar("username", { length: 100 }).notNull().unique(),
+    // Nullable because Google-only accounts have no password.
+    passwordHash: text("password_hash"),
+    googleId: varchar("google_id", { length: 255 }),
+    emailVerified: boolean("email_verified").default(false).notNull(),
+    verificationToken: varchar("verification_token", { length: 255 }),
+    verificationTokenExpiresAt: timestamp("verification_token_expires_at"),
+    passwordResetToken: varchar("password_reset_token", { length: 255 }),
+    passwordResetTokenExpiresAt: timestamp("password_reset_token_expires_at"),
+    displayName: varchar("display_name", { length: 150 }),
+    avatar: text("avatar"),
+    coverImage: text("cover_image"),
+    bio: text("bio"),
+    isAdmin: boolean("is_admin").default(false).notNull(),
+    totalUploads: integer("total_uploads").default(0).notNull(),
+    totalDownloads: integer("total_downloads").default(0).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("users_google_id_uidx").on(t.googleId)],
+);
 
 export const wallpapers = pgTable(
   "wallpapers",

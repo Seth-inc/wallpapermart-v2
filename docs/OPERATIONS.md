@@ -6,10 +6,10 @@ Runbook for running WallpaperMart in production.
 
 1. **Env complete** — all required vars set (`DATABASE_URL`, `AUTH_SECRET`, `NEXT_PUBLIC_SITE_URL`), R2 vars set if `STORAGE_PROVIDER=r2`, at least one AI key set if generation is desired. `src/lib/config.ts` reports errors/warnings at startup and `/api/health` reflects them.
 2. **Migrations applied** — run `npm run db:migrate:node` as a release step. Never at request time. Migrations are forward-only: `drizzle/0000_init.sql` is the baseline (full schema incl. Phase 3 tables); later files append.
-3. **Bootstrap admin** — `POST /api/bootstrap` with `x-bootstrap-secret` header creates the first admin. Confirm the admin dashboard loads and `/api/health` is `ok`.
+3. **Bootstrap admin** — `POST /api/seed` with the `x-bootstrap-secret` header (constant-time compared) creates the first admin. Confirm the admin dashboard loads and `/api/health` is `ok`.
 4. **Storage reachable** — with R2, upload a test wallpaper and confirm the public URL serves (the `next/image` remote pattern is derived from `R2_PUBLIC_BASE_URL`). With local storage, confirm the volume is mounted and `/app/public/uploads` is writable.
 5. **AI providers configured** — `/api/admin/models` lists each provider's configured/healthy state; `/api/admin/ai/usage` shows real usage from `ai_generation_logs`.
-6. **Scheduler cron** — schedule `POST /api/admin/scheduler` (admin-authed) once a day to run the generation cycle. The handler registers the `ai_generation` and `cleanup` jobs, enqueues them, and processes the queue.
+6. **Scheduler cron** — on Vercel this is defined in `vercel.json` (`17 0 * * *` UTC daily) and requires the `CRON_SECRET` env var; Vercel attaches `Authorization: Bearer <CRON_SECRET>` and the route runs the cycle on seeing the `x-vercel-cron-schedule` header. On non-Vercel hosts, schedule an authenticated hit to `/api/admin/scheduler` once a day (admin session cookie, or the same bearer header). The handler registers the `ai_generation` and `cleanup` jobs, enqueues them, and processes the queue. It is reconciliation-based — a missed or duplicated invocation is safe.
 
 ## Daily / scheduled jobs
 
@@ -37,6 +37,25 @@ JSON lines to stdout by default (`LOG_FORMAT=json`, `LOG_LEVEL=info`). Every req
 
 Unhandled route errors flow through the monitoring facade (`src/lib/monitoring`). `ERROR_REPORTER=console` today; the facade is the Sentry hook point — implementing a `SentryErrorReporter` and switching the env var requires no other changes.
 
+## Monitoring & alerts
+
+Day-one monitoring is intentionally lightweight and uses platform primitives:
+
+- **Uptime** — point a free monitor (UptimeRobot, Better Stack) at `https://<site>/api/health` and alert on non-`2xx`. The endpoint returns `503` only when a hard dependency is failing, so it doubles as a readiness probe.
+- **Errors** — structured JSON logs on Vercel (Runtime Logs, `requestPath` filter) plus `monitoring.reportError` call sites; grep for `"level":"error"`.
+- **Performance** — Vercel Web Analytics / Speed Insights on the `web-vitals` data. Homepage is ISR-cached (5 min) and images use `next/image`, so LCP is typically dominated by image delivery.
+
+### Enabling Sentry (optional, post-launch)
+
+The monitoring facade is already call-site-ready (`monitoring.reportError/captureMessage/setUser`); nothing in the app changes when Sentry is added.
+
+1. `npm i @sentry/nextjs` and run `npx @sentry/wizard -s` (Next.js) to generate `sentry.client.config.ts`, `sentry.server.config.ts`, `sentry.edge.config.ts`, and wire `instrumentation.ts`.
+2. Set `SENTRY_DSN` (and optional `SENTRY_AUTH_TOKEN` for source maps).
+3. Set `ERROR_REPORTER=sentry` so the facade routes through the real reporter instead of the console stub.
+4. Verify a forced error surfaces in the Sentry dashboard before relying on it.
+
+Keep `ERROR_REPORTER=console` until step 3 so errors are never silently dropped.
+
 ## Backups & recovery
 
 - **Database** — nightly `pg_dump` (or the platform equivalent), retain 14–30 days. Because migrations are forward-only, restoring a pre-migration backup and redeploying an older image is the standard rollback.
@@ -56,8 +75,11 @@ It rewrites `image_url`, `preview_url`, `mobile_url`, `desktop_url`, and `thumbn
 ## Security posture
 
 - **CSP** (production only): `script-src 'self' 'unsafe-inline'`. The `'unsafe-inline'` for scripts is a documented tradeoff — this is a server-rendered app with no third-party scripts today; migrating to a nonce-based CSP is tracked as future work. `style-src 'unsafe-inline'` is required by Tailwind + inline `style=` attributes.
-- **Cookies** are `HttpOnly` + `SameSite=Lax` + `Secure` in production.
-- **Rate limits** are enforced per-route (login, register, upload, download, like, admin writes, search, seed). `RATE_LIMIT_MEMORY_ENABLED` / `RATE_LIMIT_DB_ENABLED` can be toggled independently; the in-memory fast path resets on restart, the DB backstop persists.
+- **HSTS** (`max-age=31536000; includeSubDomains`) is sent in production. `preload` is deliberately omitted — submit to hstspreload.org only after confirming apex + all subdomains are HTTPS-only.
+- **Permissions-Policy** disables camera/microphone/geolocation.
+- **Cookies** are `HttpOnly` + `SameSite=Lax` + `Secure` in production, with the `__Host-` prefix on the session cookie.
+- **Password reset** — one-time 32-byte token (1h expiry, constant-time compare) emailed via Resend; the endpoint is rate-limited and anti-enumeration, and redeeming it rotates the hash and destroys any existing session cookie.
+- **Rate limits** are enforced per-route (login, register, upload, download, like, admin writes, search, seed, verify-request, forgot-password, reset-password, sensitive). `RATE_LIMIT_MEMORY_ENABLED` / `RATE_LIMIT_DB_ENABLED` can be toggled independently; the in-memory fast path resets on restart, the DB backstop persists.
 - **CORS** is off unless `CORS_ALLOWED_ORIGINS` is set.
 
 ## Capacity & tuning

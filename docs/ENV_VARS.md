@@ -14,7 +14,7 @@ Copy `.env.example` and fill in the values you need. Never commit `.env` files.
 
 ## Bootstrap (one-time admin setup)
 
-Used only by `POST /api/bootstrap` to create the first admin account.
+Used only by `POST /api/seed` to create the first admin account.
 
 | Variable | Description |
 |----------|-------------|
@@ -73,6 +73,31 @@ Hybrid limiter — in-memory fast path + PostgreSQL backstop. Both default to en
 |----------|-------------|
 | `CORS_ALLOWED_ORIGINS` | Comma-separated origins allowed cross-origin API access. When empty, no CORS headers are emitted (same-origin only — preserves current behavior). |
 | `BOOTSTRAP_SECRET` | See Bootstrap section above. |
+
+## Auth: Google Sign-In
+
+Optional — when either credential is missing, `/api/auth/google` redirects back to `/login?error=oauth` and health reports a warning.
+
+| Variable | Description |
+|----------|-------------|
+| `GOOGLE_CLIENT_ID` | OAuth 2.0 client ID from Google Cloud Console (Web application type). |
+| `GOOGLE_CLIENT_SECRET` | Matching client secret. |
+| — | The authorized redirect URI must be `<NEXT_PUBLIC_SITE_URL>/api/auth/google/callback` and registered in the console. The flow uses the OAuth `state` parameter plus PKCE. |
+
+## Auth: Email Verification & Password Reset
+
+| Variable | Description |
+|----------|-------------|
+| `RESEND_API_KEY` | Resend API key. When unset, the verification and password-reset flows run in dev mode and log their links to the server console instead of sending. |
+| `EMAIL_FROM` | Sender for verification/reset emails; the domain must be verified in Resend. Defaults to `WallpaperMart <no-reply@wallpapermart.com>`. |
+
+Both flows are anti-enumeration: the endpoints return a generic success whether or not the address is registered, and a reset/verification link is never leaked into a response in a configured environment.
+
+## Scheduler Cron (Vercel)
+
+| Variable | Description |
+|----------|-------------|
+| `CRON_SECRET` | Random string of 16+ chars. When set as a Vercel project env var, Vercel Cron sends it as `Authorization: Bearer <CRON_SECRET>` on the daily scheduler invocation so the cycle runs without an admin session cookie. The scheduler also accepts an admin session as a fallback. Generate with `openssl rand -hex 16`. |
 
 ## Logging & Observability
 

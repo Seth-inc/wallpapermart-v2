@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { SlidersHorizontal, Palette, X } from "lucide-react";
+import { SlidersHorizontal, Palette, Sparkles, X } from "lucide-react";
 
 /** Filter state shared by the Explore and Search pages. */
 export interface FilterState {
@@ -64,7 +64,8 @@ const COLOR_SWATCHES = [
 ];
 
 const selectClass =
-  "w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-neon-blue/50";
+  "w-full bg-white/5 border border-line rounded-lg px-3 py-2 text-xs text-fg-secondary focus:outline-none focus:border-accent/50 focus:ring-2 focus:ring-accent/20";
+const labelClass = "block text-[10px] font-mono uppercase tracking-[0.16em] text-fg-muted mb-1.5";
 
 interface FilterPanelProps {
   filters: FilterState;
@@ -107,14 +108,14 @@ export function FilterPanel({ filters, onChange, showCreator = false }: FilterPa
           aria-expanded={open}
           className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border transition ${
             open || activeCount > 0
-              ? "bg-neon-blue/10 text-neon-blue border-neon-blue/30"
-              : "bg-white/5 text-slate-400 border-white/10 hover:bg-white/10 hover:text-white"
+              ? "bg-white/5 text-fg border-line-strong"
+              : "bg-white/5 text-fg-secondary border-line hover:bg-white/10 hover:text-fg"
           }`}
         >
           <SlidersHorizontal size={14} />
           Filters
           {activeCount > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full bg-neon-blue/20 text-neon-blue text-[9px]">
+            <span className="px-1.5 py-0.5 rounded-full bg-accent/15 text-accent text-[9px] font-semibold">
               {activeCount}
             </span>
           )}
@@ -122,7 +123,7 @@ export function FilterPanel({ filters, onChange, showCreator = false }: FilterPa
         {activeCount > 0 && (
           <button
             onClick={clearAll}
-            className="px-2 py-1.5 rounded-lg text-xs text-slate-500 hover:text-white hover:bg-white/5 transition flex items-center gap-1"
+            className="px-2 py-1.5 rounded-lg text-xs text-fg-muted hover:text-fg hover:bg-white/5 transition flex items-center gap-1"
           >
             <X size={12} />
             Clear
@@ -131,18 +132,16 @@ export function FilterPanel({ filters, onChange, showCreator = false }: FilterPa
       </div>
 
       {open && (
-        <div className="glass rounded-xl p-4 mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 animate-fade-in-up">
+        <div className="glass rounded-card p-4 mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 animate-fade-in-up">
           <div>
-            <label className="block text-[10px] text-slate-500 uppercase tracking-wider mb-1.5">
-              Orientation
-            </label>
+            <label className={labelClass}>Orientation</label>
             <select
               value={filters.orientation}
               onChange={(e) => onChange({ orientation: e.target.value })}
               className={selectClass}
             >
               {ORIENTATIONS.map((o) => (
-                <option key={o.value} value={o.value} className="bg-dark-900">
+                <option key={o.value} value={o.value} className="bg-raised">
                   {o.label}
                 </option>
               ))}
@@ -150,16 +149,14 @@ export function FilterPanel({ filters, onChange, showCreator = false }: FilterPa
           </div>
 
           <div>
-            <label className="block text-[10px] text-slate-500 uppercase tracking-wider mb-1.5">
-              Aspect Ratio
-            </label>
+            <label className={labelClass}>Aspect Ratio</label>
             <select
               value={filters.aspect}
               onChange={(e) => onChange({ aspect: e.target.value })}
               className={selectClass}
             >
               {ASPECTS.map((a) => (
-                <option key={a.value} value={a.value} className="bg-dark-900">
+                <option key={a.value} value={a.value} className="bg-raised">
                   {a.label}
                 </option>
               ))}
@@ -167,16 +164,14 @@ export function FilterPanel({ filters, onChange, showCreator = false }: FilterPa
           </div>
 
           <div>
-            <label className="block text-[10px] text-slate-500 uppercase tracking-wider mb-1.5">
-              Resolution
-            </label>
+            <label className={labelClass}>Resolution</label>
             <select
               value={filters.resolution}
               onChange={(e) => onChange({ resolution: e.target.value })}
               className={selectClass}
             >
               {RESOLUTIONS.map((r) => (
-                <option key={r.value} value={r.value} className="bg-dark-900">
+                <option key={r.value} value={r.value} className="bg-raised">
                   {r.label}
                 </option>
               ))}
@@ -185,34 +180,32 @@ export function FilterPanel({ filters, onChange, showCreator = false }: FilterPa
 
           {showCreator ? (
             <div>
-              <label className="block text-[10px] text-slate-500 uppercase tracking-wider mb-1.5">
-                Creator
-              </label>
+              <label className={labelClass}>Creator</label>
               <input
                 type="text"
                 value={filters.creator}
                 onChange={(e) => onChange({ creator: e.target.value })}
                 placeholder="Search by creator..."
-                className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-300 placeholder:text-slate-600 focus:outline-none focus:border-neon-blue/50"
+                className="w-full bg-white/5 border border-line rounded-lg px-3 py-2 text-xs text-fg-secondary placeholder:text-fg-faint focus:outline-none focus:border-accent/50 focus:ring-2 focus:ring-accent/20"
               />
             </div>
           ) : (
-            <label className="flex items-end gap-2 pb-2 text-xs text-slate-300 cursor-pointer select-none">
+            <label className="flex items-end gap-2 pb-2 text-xs text-fg-secondary cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={filters.aiOnly}
                 onChange={(e) => onChange({ aiOnly: e.target.checked })}
-                className="w-4 h-4 rounded border-white/20 bg-white/5 text-neon-purple focus:ring-neon-purple/50"
+                className="h-4 w-4 rounded accent-accent"
               />
               <span className="flex items-center gap-1">
-                <SparklesDot />
+                <Sparkles size={12} className="text-accent" />
                 AI generated only
               </span>
             </label>
           )}
 
           <div className="sm:col-span-2 lg:col-span-4">
-            <label className="flex items-center gap-1.5 text-[10px] text-slate-500 uppercase tracking-wider mb-2">
+            <label className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.16em] text-fg-muted mb-2">
               <Palette size={12} />
               Dominant Color
             </label>
@@ -227,28 +220,20 @@ export function FilterPanel({ filters, onChange, showCreator = false }: FilterPa
                     title={c.label}
                     className={`w-8 h-8 rounded-lg border-2 transition ${
                       selected
-                        ? "border-neon-blue ring-2 ring-neon-blue/30"
-                        : "border-white/10 hover:border-white/30"
+                        ? "border-line-strong ring-2 ring-accent/40"
+                        : "border-line hover:border-line-strong"
                     }`}
                     style={{ backgroundColor: c.hex }}
                   />
                 );
               })}
               {filters.color && !COLOR_SWATCHES.some((c) => c.hex === filters.color) && (
-                <span className="text-xs text-slate-500 self-center">Custom: {filters.color}</span>
+                <span className="text-xs text-fg-muted self-center">Custom: {filters.color}</span>
               )}
             </div>
           </div>
         </div>
       )}
     </div>
-  );
-}
-
-function SparklesDot() {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8" />
-    </svg>
   );
 }

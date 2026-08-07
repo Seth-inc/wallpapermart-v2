@@ -33,24 +33,24 @@ export function ConfirmDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-      <div className="glass-strong rounded-2xl p-6 w-full max-w-md mx-4">
-        <h3 className="text-lg font-semibold text-white mb-2">{title}</h3>
-        <div className="text-sm text-slate-400 mb-4">{message}</div>
+      <div className="glass-strong rounded-panel p-6 w-full max-w-md mx-4">
+        <h3 className="text-lg font-semibold tracking-tight text-fg mb-2">{title}</h3>
+        <div className="text-sm text-fg-secondary mb-4">{message}</div>
         <div className="flex items-center justify-end gap-3">
           <button
             onClick={onCancel}
             disabled={busy}
-            className="px-4 py-2 rounded-lg text-sm text-slate-400 hover:text-white transition disabled:opacity-50"
+            className="px-4 py-2 rounded-full text-sm text-fg-muted hover:text-fg transition disabled:opacity-50"
           >
             {cancelLabel}
           </button>
           <button
             onClick={onConfirm}
             disabled={busy}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition disabled:opacity-50 ${
+            className={`px-4 py-2 rounded-full text-sm font-medium transition disabled:opacity-50 ${
               danger
-                ? "bg-red-500/20 text-red-400 hover:bg-red-500/30"
-                : "bg-neon-blue/20 text-neon-blue hover:bg-neon-blue/30"
+                ? "bg-danger/10 text-danger border border-danger/25 hover:bg-danger/20"
+                : "bg-raised text-fg-secondary border border-line-strong hover:bg-overlay"
             }`}
           >
             {busy ? "Working..." : confirmLabel}

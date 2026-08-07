@@ -38,6 +38,12 @@ async function changeEmailHandler(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
+    if (!user.passwordHash) {
+      return NextResponse.json(
+        { error: "This account uses Google sign-in and has no password" },
+        { status: 400 },
+      );
+    }
 
     const valid = await bcrypt.compare(currentPassword, user.passwordHash);
     if (!valid) {

@@ -28,6 +28,15 @@ async function loginHandler(req: NextRequest) {
     }
 
     const user = userResults[0];
+
+    // Google-only accounts have no password — route them to Google sign-in.
+    if (!user.passwordHash) {
+      return NextResponse.json(
+        { error: "This account uses Google sign-in. Continue with Google instead." },
+        { status: 401 },
+      );
+    }
+
     const valid = await bcrypt.compare(password, user.passwordHash);
 
     if (!valid) {
@@ -50,6 +59,7 @@ async function loginHandler(req: NextRequest) {
         username: user.username,
         displayName: user.displayName,
         isAdmin: user.isAdmin,
+        emailVerified: user.emailVerified,
         avatar: user.avatar,
         coverImage: user.coverImage,
         bio: user.bio,
